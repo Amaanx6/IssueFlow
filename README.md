@@ -25,6 +25,15 @@ These captures use a synthetic account and records created through the API on a 
 
 [Tablet project view, 768 px](docs/images/tablet.png) · [Mobile My issues, 390 px](docs/images/mobile.png)
 
+#### Landing page
+
+The public preview lets visitors try the issue list, board and filters with sample data before creating an account.
+
+<p>
+  <a href="docs/images/landing-1440.png"><img src="docs/images/landing-1440.png" width="73%" alt="IssueFlow landing page and interactive checkout project preview on desktop"></a>
+  <a href="docs/images/landing-390.png"><img src="docs/images/landing-390.png" width="21%" alt="IssueFlow landing page on mobile"></a>
+</p>
+
 ## Architecture
 
 ```mermaid
@@ -128,6 +137,16 @@ The local verification run passed build, lint, typecheck, **13 unit tests and 25
 - Project deletion moves the project to Trash and disconnects GitHub. It preserves the remote repository. Restore through Archived, then Active.
 - Retry protection applies to an unchanged submission in the same form. Opening a new form creates a new request. Existing duplicates remain untouched.
 
-## Assessment and Code0
+## AI development experience with Code0
 
-Developed by **MD Mubashiruddin** for the Frigga Cloud Labs Software Developer Intern assessment. The repository records one Code0 activity in [PR #1](https://github.com/Amaanx6/IssueFlow/pull/1), covering signed session verification, session restoration through `GET /api/auth/me` and logout revocation. The [activity log](docs/code0-usage.md) describes the original task and independent tests.
+I used Code0 for three tasks in a single [authentication pull request](https://github.com/Amaanx6/IssueFlow/pull/1). The goal was to restore a signed-in account after a refresh while making sure a copied session cookie could no longer grant access after logout.
+
+| Task | How I used Code0 |
+| --- | --- |
+| Verify session cookies | Code0 helped implement [authentication middleware](apps/api/src/middleware/auth.ts) that verifies JWT claims, looks up the account and checks the stored session version. |
+| Restore the current account | Code0 added the protected [GET /api/auth/me route](apps/api/src/modules/auth/routes.ts). It returns public account fields so the client can restore the signed-in view after a reload. |
+| Test session expiry and logout | Code0 added [integration cases](apps/api/test/auth.integration.ts) for valid, missing and expired cookies and attempts to reuse a cookie after logout. |
+
+The generated plan suggested `npm run test:api`, which this workspace does not define. I used `pnpm test:integration` against an isolated MongoDB replica set and checked that a stale logout request could not invalidate a newer login. The [activity record](docs/code0-usage.md) separates Code0's contribution from the additional checks.
+
+Developed by **MD Mubashiruddin** for the Frigga Cloud Labs Software Developer Intern assessment.

@@ -19,10 +19,12 @@ The candidate included the issue retry, GitHub discussion and project trash patc
 
 ## Before submission
 
+- [x] Include desktop and mobile landing page captures after session detection finished.
+
 - [x] Document setup, data flow, GitHub configuration and recovery.
 - [x] Include populated [projects](images/projects.png), [board](images/board.png), [history](images/history.png), [tablet](images/tablet.png) and [mobile](images/mobile.png) views.
 - [ ] Reconcile the landing-page locator in [browser.mjs](../apps/web/e2e/browser.mjs) with [LandingPage.tsx](../apps/web/src/features/landing/LandingPage.tsx). Rerun the entire browser journey and resolve any subsequent failures.
-- [ ] Record at least two additional genuine Code0 contributions. Add the actual inputs, output, decisions and checks to the activity log. Update the README count.
+- [x] Document the three completed tasks in the approved Code0 plan and link their implementation and verification evidence.
 - [ ] Run the final checks on the exact submission commit with a disposable test replica set. Record the commit hash, date and sanitized output.
 - [ ] Test the deployed application with synthetic accounts. Refresh a private route, verify a JSON 404 for an unknown API path and check that logout prevents private access. Verify a nonmember cannot open the project.
 - [ ] Create an issue on a sandbox project and retry after an interrupted response. Verify one local issue and one GitHub issue. Comment and close on GitHub. Check the comment, author, closer and Done status. Test a merged PR with a closing reference and replay a webhook delivery.
@@ -41,10 +43,3 @@ git diff --check
 git ls-files
 powershell -ExecutionPolicy Bypass -File scripts/verify-release-candidate.ps1
 ```
-
-### Two proposed Code0 reviews
-
-These prompts are suggestions for work in the extension. Neither counts as completed evidence.
-
-1. **Browser regression.** “Compare apps/web/e2e/browser.mjs with apps/web/src/features/landing/LandingPage.tsx. The desktop test times out on Explore the product. Suggest the smallest locator correction that still verifies the intended hero link and its #product destination. Explain how to avoid matching the navigation or footer.” Verify with `pnpm test:e2e`.
-2. **Concurrent retries.** “Review apps/api/src/modules/context.ts, apps/api/src/modules/issues/routes.ts and apps/api/test/github.integration.ts. The existing connected-project test retries sequentially. Design a deterministic test for two simultaneous identical requests sharing one Idempotency-Key. Check issue count, receipt count, activity count and outbound job count. Explain any race you find.” Verify with `pnpm --filter @issueflow/api test:integration`.

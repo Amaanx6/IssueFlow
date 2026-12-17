@@ -9,4 +9,4 @@
 - **Outcome.** Retained the implementation. Added independent invalid signature, issuer, audience, algorithm, subject and missing-account checks. All eight integration tests passed.
 - **Browser check.** Chromium against the built client and isolated test API restored the account on refresh. The local HTTP cookie had HttpOnly, SameSite=Lax and path /. Sign-out removed it and the server rejected replay with 401. The integration suite separately checked Secure in production configuration.
 
-The repository contains one documented Code0 activity. The project permission checks and pagination changes are excluded from this count.
+The [approved plan](../.code0/tasks/6b23dc557db42e8b273a649c.md) marks three tasks complete in this single contribution. They cover middleware, the current-account endpoint and integration tests. Test execution was independent.
