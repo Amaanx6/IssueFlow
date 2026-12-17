@@ -2,9 +2,15 @@
 
 A team can report a bug in IssueFlow, assign it to a developer and follow the fix through GitHub. The issue keeps its project key, discussion and change history as it moves from **To do** to **In progress** to **Done**.
 
-[Open IssueFlow](https://issueflow.mubashirbuilds.me) · [Watch the product demo](apps/docs/product-demo.mp4) · [Repository](https://github.com/Amaanx6/IssueFlow) · [Local setup](#local-setup) · [Architecture](#architecture) · [Verification](#verification)
+[Open IssueFlow](https://issueflow.mubashirbuilds.me) · [Repository](https://github.com/Amaanx6/IssueFlow) · [Local setup](#local-setup) · [Architecture](#architecture)
 
-![Checkout board with six issues in three status columns](docs/images/board.png)
+## Product demo
+
+<video controls preload="metadata" width="100%" poster="docs/images/board.png" src="apps/docs/product-demo.mp4">
+  <a href="apps/docs/product-demo.mp4"><img src="docs/images/board.png" alt="Play the IssueFlow walkthrough showing the checkout board and GitHub sync"></a>
+</video>
+
+[▶ Watch the product demo](apps/docs/product-demo.mp4) · Follow an issue from the team dashboard to GitHub and back.
 
 ## Try the workflow
 
@@ -54,115 +60,12 @@ flowchart LR
 | [turbo.json](turbo.json) | Build ordering and task caching across pnpm workspaces. |
 | [vercel.json](vercel.json) | One public origin. API requests go to Express. The web service serves Vite assets and handles client-side routes. |
 
-### Request routing and deployment
-
-The browser always calls relative `/api` URLs. During development, Vite proxies those calls to Express on port 4000. In production, Vercel routes both services through one origin, so the browser can keep using the same cookie and API paths.
-
-```mermaid
-flowchart TD
-  Client["Browser"] --> Host["issueflow.mubashirbuilds.me"]
-  Host --> Route{"Path starts with /api/ ?"}
-  Route -->|Yes| Fn["API service · function.ts"]
-  Fn --> Express["Express routes and JSON errors"]
-  Express --> Pool["Reusable Mongoose connection"]
-  Pool --> DB[("MongoDB")]
-  Route -->|No| Web["Web service · Vite dist"]
-  Web --> Asset["Static assets"]
-  Web --> HTML["index.html for app routes"]
-  HTML --> React["React Router resolves the URL"]
-```
-
-For example, refreshing `/dashboard` loads the React application, while `/api/dashboard` returns authorized JSON. An unknown API route returns a JSON 404.
-
-### Session and project access
-
-A valid login identifies the account. The API checks current project membership separately on each protected request.
-
-```mermaid
-sequenceDiagram
-    participant Web as Browser
-    participant API as Express
-    participant DB as MongoDB
-    Web->>API: POST /api/auth/login with credentials
-    API->>DB: Find account by normalized email
-    DB-->>API: Password hash and session version
-    API->>API: Compare password with bcrypt
-    API-->>Web: On success, set HttpOnly session cookie
-    Web->>API: Request a project with session cookie
-    API->>API: Verify JWT signature, expiry and claims
-    API->>DB: Match account and session version
-    alt Invalid or revoked session
-        API-->>Web: 401 Authentication required
-    else Current session
-        API->>DB: Check project access and role
-        alt Outsider
-            API-->>Web: 404 Resource unavailable
-        else Member requests owner action
-            API-->>Web: 403 Owner permission required
-        else Authorized
-            API-->>Web: Return allowed fields
-        end
-    end
-```
-
-Logout increments the session version. A copied cookie carrying the old version fails the next account lookup, even before its expiry time.
-
-### Data model
-
-The diagram shows logical relationships across MongoDB collections. Projects embed the owner ID and member IDs. IssueFlow uses immutable IDs for references and builds display keys such as `PAY-3` from the project key and issue number.
-
-```mermaid
-erDiagram
-    USER ||--o{ PROJECT : owns
-    USER }o--o{ PROJECT : joins
-    PROJECT ||--o{ ISSUE : contains
-    USER o|--o{ ISSUE : assigned
-    PROJECT ||--o{ LABEL : defines
-    ISSUE }o--o{ LABEL : uses
-    ISSUE ||--o{ COMMENT : receives
-    PROJECT ||--o{ ACTIVITY : records
-    ISSUE o|--o{ ACTIVITY : concerns
-    ACTIVITY ||--o{ NOTIFICATION : generates
-    USER ||--o{ NOTIFICATION : receives
-```
-
-A project counter allocates each new issue number. A unique index on project ID and number protects that pair. A version field guards edits. If two people edit the same version, the second writer receives a 409 and can reconcile the draft against the latest record.
-
 ### What happens when someone creates an issue
 
 1. The browser posts to `/api/projects/:projectId/issues` with its session cookie, request header and an idempotency key. Retrying the unchanged draft in the same open form reuses the key.
 2. The API validates the session, input, project access, assignee and labels. It checks an actor-scoped receipt. A matching retry returns the saved response. Reusing a key with different input returns a conflict.
 3. A MongoDB transaction increments the project counter and saves the issue, activity, applicable notifications, receipt and any GitHub job. External network calls run outside the transaction.
 4. The worker links the GitHub issue to the local ID. A signed webhook queues incoming changes. The worker reads the remote state and compares it with the last synchronized snapshot before applying changes.
-
-```mermaid
-sequenceDiagram
-    participant UI as Issue form
-    participant API as Express
-    participant DB as MongoDB
-    participant Job as GitHub worker
-    UI->>API: POST issue with Idempotency-Key
-    API->>DB: Check access and look up receipt
-    alt Same actor, key and request digest
-        DB-->>API: Saved response
-    else Same key with different input
-        API-->>UI: 409 Idempotency conflict
-    else New submission
-        API->>DB: Increment counter and write issue
-        API->>DB: Write activity, receipt and applicable notifications
-        opt Connected project
-            API->>DB: Save outbound job in the transaction
-        end
-        API->>DB: Commit transaction
-    end
-    opt Successful request with immediate sync enabled
-        API->>Job: Attempt one queued operation
-    end
-    API-->>UI: Created issue or saved response on success
-    UI->>UI: Invalidate affected workspace queries
-```
-
-The issue and sync intent commit together. GitHub can be unavailable after the commit without losing the local issue. Retrying a submission with its original key lets the API return the saved response.
 
 ### GitHub synchronization and recovery
 
@@ -190,22 +93,6 @@ flowchart TD
 - **Closing an issue.** GitHub's completed closure maps to Done. A merged pull request can also close a linked issue when its body contains a reference such as `Fixes #42` or `Fixes PAY-3`. A mention alone leaves the issue open.
 - **Reading discussion.** When the issue panel opens, the API checks project access and the linked remote ID, then fetches GitHub comments and the closing account. The panel refreshes every minute while open. Local comments remain separate.
 - **Recovering from failures.** The worker schedules transient failures for retry. A field conflict requires owner review. Revoked access can pause the connection. The [scheduled workflow](.github/workflows/github-sync.yml) requests work every five minutes and also supports manual dispatch.
-
-### Project lifecycle
-
-```mermaid
-stateDiagram-v2
-    [*] --> Active
-    Active --> Archived: Archive after disconnect
-    Active --> Trash: Confirm deletion
-    Archived --> Trash: Confirm deletion
-    Trash --> Archived: Restore
-    Archived --> Active: Restore
-```
-
-Moving a project to Trash cancels outstanding jobs and disconnects the repository in the same transaction. Restoring the project preserves the local issues. The owner can reconnect GitHub after restoring the project to Active.
-
-See [backend design and data model](docs/architecture/backend.md), [GitHub synchronization](docs/github-integration.md) and the [API specification](docs/api/openapi.yaml). The [route modules](apps/api/src/modules) define the current behavior where earlier API examples differ.
 
 ## Local setup
 
@@ -257,27 +144,6 @@ Health reports process and database state. Readiness requires a successful datab
 Follow the [GitHub App setup](docs/github-environments.md) for credentials, callbacks, webhook subscriptions and worker scheduling. Account authorization, app installation and project linking are three separate steps.
 
 Deploy from the monorepo root using the checked-in Vercel service configuration. Set the API environment in the deployment settings. Production requires an HTTPS `WEB_ORIGIN` without a trailing slash, a MongoDB URI targeting `issueflow` and a private signing secret. Keep test URIs and all server credentials out of client builds. Check indexes before accepting writes. Verify a hard refresh of `/dashboard` and a JSON 404 from `/api/not-a-route`.
-
-## Verification
-
-| Command | Scope |
-| --- | --- |
-| `pnpm lint` | ESLint with warnings treated as failures |
-| `pnpm typecheck` | Workspace TypeScript checks |
-| `pnpm test` | Unit tests |
-| `pnpm --filter @issueflow/api test:integration` | HTTP and transaction tests on the isolated replica set |
-| `pnpm build` | Production web assets and compiled API |
-| `pnpm --filter @issueflow/web exec playwright install chromium` | Browser prerequisite |
-| `pnpm test:e2e` | Built client and API browser journey |
-
-The local verification run passed build, lint, typecheck, **13 unit tests and 25 integration tests**. The browser suite stopped at the landing-page link selector. [Verification details and remaining checks](docs/release-evidence.md) distinguish local results from deployment evidence.
-
-## Limitations
-
-- Synchronization can lag when GitHub is unavailable or jobs wait for the scheduled worker. Conflicting changes can require an owner's decision.
-- GitHub comments appear in a separate read-only discussion. Local comments stay in IssueFlow.
-- Project deletion moves the project to Trash and disconnects GitHub. It preserves the remote repository. Restore through Archived, then Active.
-- Retry protection applies to an unchanged submission in the same form. Opening a new form creates a new request. Existing duplicates remain untouched.
 
 ## AI development experience with Code0
 
