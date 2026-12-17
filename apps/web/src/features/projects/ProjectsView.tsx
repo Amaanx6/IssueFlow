@@ -306,15 +306,14 @@ export function ProjectsView({
     },
   });
 
-  const [deleteKey, setDeleteKey] = useState("");
   const lifecycle = useMutation({
     mutationFn: async ({ project, action }: { project: ProjectDetail; action: "delete" | "restore" }) => {
       const url = `/projects/${project.id}`;
       if (action === "delete") {
-        await http.delete(url, { headers: { "If-Match": `"${project.version}"` }, data: { key: deleteKey.trim().toUpperCase() }, timeout: 20000 });
+        await http.delete(url, { headers: { "If-Match": `"${project.version}"` }, data: { key: project.key }, timeout: 20000 });
       } else await http.post(`${url}/${action}`, { version: project.version });
     },
-    onSuccess: () => { setDeleteKey(""); invalidateWorkspace(client, user.id); navigate("/projects"); },
+    onSuccess: () => { invalidateWorkspace(client, user.id); navigate("/projects"); },
     onError: () => { void detailQuery.refetch(); invalidateWorkspace(client, user.id); },
   });
   const removeMember = useMutation({
@@ -625,9 +624,12 @@ export function ProjectsView({
             {isOwner && <section className="rounded-xl border border-red-500/40 p-4 space-y-3">
               <h2 className="font-semibold text-red-400">Project lifecycle</h2>
               {project.state !== "trashed" && <>
-                <p className="text-sm text-muted-foreground">Delete moves this project to trash and preserves its data. Disconnect GitHub first. Type {project.key} to confirm.</p>
-                <input aria-label="Confirm project key" className="entry" value={deleteKey} onChange={e => setDeleteKey(e.target.value)} placeholder={project.key} />
-                <button className="secondary px-3 text-red-400" disabled={deleteKey.trim().toUpperCase() !== project.key || lifecycle.isPending} onClick={() => lifecycle.mutate({ project, action: "delete" })}><Trash2 size={15} /> {lifecycle.isPending ? "Deleting…" : "Delete project"}</button>
+                <p className="text-sm text-muted-foreground">Moving to Trash disconnects GitHub and cancels pending syncs. The repository stays on GitHub.</p>
+                <button type="button" className="secondary px-3 text-red-400" disabled={lifecycle.isPending} onClick={() => {
+                  if (window.confirm(`Move ${project.name} (${project.key}) to Trash and disconnect any linked repository?`)) {
+                    lifecycle.mutate({ project, action: "delete" });
+                  }
+                }}><Trash2 size={15} /> {lifecycle.isPending ? "Deleting…" : "Delete project"}</button>
               </>}
               {project.state !== "active" && <button className="secondary px-3" disabled={lifecycle.isPending} onClick={() => lifecycle.mutate({ project, action: "restore" })}>Restore project</button>}
               {lifecycle.isError && <p role="alert" className="feedback">{isAxiosError(lifecycle.error) ? lifecycle.error.response?.data?.error?.message ?? "Project action failed." : "Project action failed."}</p>}

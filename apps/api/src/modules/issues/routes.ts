@@ -21,7 +21,6 @@ import { access, participant } from "../projects/access.js";
 import { event } from "../events.js";
 import type { GitHubConfig } from "../github/provider.js";
 import { kickGithub } from "../github/worker.js";
-import { enqueueIssue } from "../github/queue.js";
 import { issueViews } from "./view.js";
 import { listIssues } from "./query.js";
 import {
@@ -88,7 +87,6 @@ export function issueRoutes(ctx: Context, github?: GitHubConfig): Router {
             },
             input.assigneeId ? [input.assigneeId] : [],
           );
-          await enqueueIssue(ctx, session, p._id, issue._id, issue.version);
           return (await issueViews(ctx, [issue], actor, true, session))[0];
         },
       );
@@ -160,7 +158,6 @@ export function issueRoutes(ctx: Context, github?: GitHubConfig): Router {
           },
           recipients,
         );
-        await enqueueIssue(ctx, session, project._id, issue._id, issue.version);
       }
       return (await issueViews(ctx, [issue], actor, true, session))[0];
     });
@@ -200,7 +197,6 @@ export function issueRoutes(ctx: Context, github?: GitHubConfig): Router {
             actorId: actor,
             action: restore ? "restored" : "deleted",
           });
-          await enqueueIssue(ctx, session, project._id, issue._id, issue.version);
           return (await issueViews(ctx, [issue], actor, true, session))[0];
         });
         if (data) await kickGithub(ctx, github, data.project.id);

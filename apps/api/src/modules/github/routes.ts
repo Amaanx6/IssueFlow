@@ -19,6 +19,20 @@ const labels=z.strictObject({low:z.string().min(1).max(50),medium:z.string().min
 const settings=z.strictObject({priorityLabels:labels,mappings:z.array(z.strictObject({userId:objectId,githubId:providerId,login:z.string().min(1).max(100)})).max(10)});
 const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
 const publicConnection=(c:InstanceType<Context["githubConnections"]>)=>({id:String(c._id),repositoryId:c.repositoryId,repositoryName:c.repositoryName,visibility:c.visibility,state:c.state,generation:c.generation,priorityLabels:c.priorityLabels,mappings:c.mappings.map(m=>({userId:String(m.userId),githubId:m.githubId,login:m.login})),lastError:c.lastError});
+export async function disconnectProject(ctx:Context, projectId:Types.ObjectId, actor:string, session:import("mongoose").ClientSession) {
+  const connection = await ctx.githubConnections.findOneAndUpdate(
+    {projectId, active:true},
+    {$set:{active:false,state:"disconnected"},$inc:{generation:1}},
+    {session},
+  );
+  if (!connection) return false;
+  await ctx.githubOperations.updateMany(
+    {connectionId:connection._id,state:{$in:["pending","working","error","conflict"]}},
+    {$set:{state:"cancelled"}},{session},
+  );
+  await event(ctx,session,{projectId,actorId:actor,action:"github.disconnected"});
+  return true;
+}
 export async function disconnectRequired(ctx:Context,projectId:Types.ObjectId,session:import("mongoose").ClientSession){
 if(await ctx.githubConnections.exists({projectId,active:true}).session(session))throw new HttpError(409,"VERSION_CONFLICT","Disconnect GitHub first.");
 }
@@ -116,11 +130,8 @@ router.delete("/projects/:projectId/github",async(req,res)=>{
 const actor=req.user!.id,expected=expectedVersion(req);
 await transaction(ctx.connection,async session=>{
 const p=await access(ctx,req.params.projectId,actor,{owner:true,write:true,session});checkVersion(p.version,expected);
-const c=await ctx.githubConnections.findOne({projectId:p._id,active:true}).session(session);if(!c)throw unavailable();
-c.active=false;c.state="disconnected";c.generation++;await c.save({session});
+if (!await disconnectProject(ctx,p._id,actor,session)) throw unavailable();
 p.version++;await p.save({session});
-await ctx.githubOperations.updateMany({connectionId:c._id,state:{$in:["pending","working","error","conflict"]}},{$set:{state:"cancelled"}},{session});
-await event(ctx,session,{projectId:p._id,actorId:actor,action:"github.disconnected"});
 });res.status(204).end();
 });
 router.get("/issues/:issueId/github",async(req,res)=>{
@@ -130,6 +141,18 @@ if(!c){res.json({data:{state:"disconnected"}});return;}
 const link=await ctx.githubLinks.findOne({connectionId:c._id,issueId:issue._id}),operation=await ctx.githubOperations.findOne({connectionId:c._id,issueId:issue._id}).sort({createdAt:-1});
 const prs=await ctx.pullRequests.find({connectionId:c._id,issueIds:issue._id}).sort({number:-1}).limit(20);
 res.json({data:{state:c.state==="paused"?"paused":operation&&operation.state!=="done"?operation.state:link?.state??"unlinked",number:link?.number??null,url:link?.url??null,lastSyncedAt:link?.lastSyncedAt??null,failure:c.state==="paused"?c.lastError:operation?.failure??null,externalState:link?.externalState??null,remoteSnapshot:link?.state==="conflict"?link.remoteSnapshot:null,pullRequests:prs.map(p=>({number:p.number,title:p.title,url:p.url,author:p.author,branch:p.branch,state:p.state,mergedAt:p.mergedAt??null}))}});
+});
+router.get("/issues/:issueId/github/discussion", async (req, res) => {
+  const { page } = parse(pagination.pick({page:true}), req.query);
+  const { issue, project } = await issueAccess(ctx, req.params.issueId, req.user!.id);
+  const connection = await ctx.githubConnections.findOne({ projectId: project._id, active:true, state:"connected" });
+  if (!connection) throw unavailable();
+  const link = await ctx.githubLinks.findOne({connectionId:connection._id, issueId:issue._id});
+  if (!link) throw unavailable();
+  const data = await config!.provider.discussion(
+    await actorToken(ctx, config!, String(connection.actorId)), connection.repositoryId, link.number, link.remoteId, page,
+  );
+  res.json({data});
 });
 router.post("/issues/:issueId/github/retry",async(req,res)=>{
 const input=parse(z.strictObject({resolution:z.enum(["local","remote"]).optional()}),req.body);

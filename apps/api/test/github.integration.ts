@@ -40,6 +40,10 @@ const remoteIssues = new Map<number, RemoteIssue>();
 let nextRemoteNumber = 100;
 
 const mockProvider: Provider = {
+  discussion: async () => ({
+    comments: [{id:123,body:"Thanks!",user:{login:"reviewer"},created_at:"2026-01-01T00:00:00Z"}],
+    closedBy:"maintainer",closedAt:"2026-01-02T00:00:00Z",total:1,
+  }),
   authorize: (state) =>
     `https://github.com/login/oauth/authorize?state=${state}`,
   exchange: async () => ({ access_token: "gho_test_token" }),
@@ -102,7 +106,7 @@ const mockProvider: Provider = {
     head: { ref: "fix/checkout" },
     state: "closed",
     merged_at: new Date().toISOString(),
-    body: `Fixes #${nextRemoteNumber}`,
+    body: `Related to #${nextRemoteNumber}`,
   }),
 };
 
@@ -227,7 +231,7 @@ it("rejects invalid webhook signatures, rejects bad worker auth, and deduplicate
   expect(await ctx.githubDeliveries.countDocuments({ deliveryId })).toBe(1);
 });
 
-it("syncs issues bidirectionally, keeps PR merges from closing, handles completed closure, and pauses on revocation", async () => {
+it("syncs issues bidirectionally, ignores merges without closing keywords, handles completed closure, and pauses on revocation", async () => {
   const project = (
     await request(app)
       .post("/api/projects")
@@ -285,6 +289,13 @@ it("syncs issues bidirectionally, keeps PR merges from closing, handles complete
   });
   expect(link?.state).toBe("synced");
   expect(link?.number).toBe(nextRemoteNumber);
+
+  const discussion = "/api/issues/" + issue.id + "/github/discussion?page=1";
+  await request(app).get(discussion).expect(401);
+  const response = await request(app).get(discussion).set("Cookie", ownerCookie).expect(200);
+  expect(response.body.data).toMatchObject({
+    closedBy:"maintainer",comments:[{body:"Thanks!",user:{login:"reviewer"}}],
+  });
 
   // PR merge alone must not close the local issue
   const prPayload = JSON.stringify({
@@ -357,4 +368,30 @@ it("syncs issues bidirectionally, keeps PR merges from closing, handles complete
   expect((await ctx.githubConnections.findById(conn._id))?.state).toBe(
     "paused",
   );
+});
+
+it("replays connected issue creation once and trashes the linked project atomically", async () => {
+  const headers = {
+    Cookie: ownerCookie, Origin: "http://localhost:5173", "X-IssueFlow-Request": "1",
+  };
+  const project = (await request(app).post("/api/projects").set(headers)
+    .send({name:"Retry and trash",key:"RAT"}).expect(201)).body.data;
+  const connection = await new ctx.githubConnections({
+    projectId:project.id,actorId:ownerId,installationId:"43",repositoryId:"9002",
+    repositoryName:"acme/retry",visibility:"private",connectedAt:new Date(),
+  }).save();
+  const create = () => request(app).post("/api/projects/" + project.id + "/issues")
+    .set(headers).set("Idempotency-Key","retry-after-lost-response")
+    .send({title:"Retry once"}).expect(201);
+  const first = await create();
+  expect((await create()).body.data.id).toBe(first.body.data.id);
+  expect(await ctx.issues.countDocuments({projectId:project.id})).toBe(1);
+  expect(await ctx.githubOperations.countDocuments({connectionId:connection._id})).toBe(1);
+  const trash = (key:string) => request(app).delete("/api/projects/" + project.id)
+    .set(headers).set("If-Match", JSON.stringify(String(project.version))).send({key});
+  await trash("BAD").expect(400);
+  expect((await ctx.githubConnections.findById(connection._id))?.active).toBe(true);
+  await trash(project.key).expect(204);
+  expect((await ctx.projects.findById(project.id))?.state).toBe("trashed");
+  expect((await ctx.githubConnections.findById(connection._id))?.active).toBe(false);
 });

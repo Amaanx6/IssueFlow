@@ -7,7 +7,19 @@ export type Token={access_token:string,refresh_token?:string,expires_in?:number}
 export class ProviderError extends Error{
 constructor(public status:number,public retryAfter=30){super("GitHub request failed.");}
 }
+const discussionIssue = z.object({
+  id: z.number().int(), comments: z.number().int().nonnegative(),
+  state: z.string(), closed_by: z.object({ login: z.string() }).nullish(),
+  closed_at: z.string().nullish(),
+});
+const discussionComment = z.object({
+  id: z.number().int(), body: z.string().nullish(), created_at: z.string(),
+  user: z.object({ login: z.string() }).nullable(),
+});
 export interface Provider{
+discussion(auth:string,repo:string,number:number,remoteId:string,page:number):Promise<{
+  comments:z.infer<typeof discussionComment>[]; closedBy:string|null; closedAt:string|null; total:number;
+}>;
 authorize(state:string):string;
 exchange(code:string):Promise<Token>;
 refresh(token:string):Promise<Token>;
@@ -70,6 +82,19 @@ if(installed.suspended_at||installed.permissions?.issues!=="write"||!["read","wr
 const repository=await send("/repositories/"+repo,await token(installation)) as RemoteRepo;
 if(repository.id!==Number(repo))throw new ProviderError(403);
 return {repository,accountId:String(installed.account.id),permissions:{issues:installed.permissions.issues,pull_requests:installed.permissions.pull_requests}};
+},
+async discussion(auth, repo, number, remoteId, page) {
+  const path = "/repositories/" + repo + "/issues/" + number;
+  const issue = discussionIssue.parse(await send(path, auth));
+  if (String(issue.id) !== remoteId) throw new ProviderError(404);
+  const comments = issue.comments ? z.array(discussionComment).parse(
+    await send(path + "/comments?per_page=30&page=" + page, auth)
+  ) : [];
+  return {
+    comments, total: issue.comments,
+    closedBy: issue.state === "closed" ? issue.closed_by?.login ?? null : null,
+    closedAt: issue.closed_at ?? null,
+  };
 },
 readIssue:async(installation,repo,number)=>remoteIssue.parse(await send("/repositories/"+repo+"/issues/"+number,await token(installation))),
 writeIssue:async(installation,repo,number,input)=>remoteIssue.parse(await send("/repositories/"+repo+"/issues"+(number?"/"+number:""),await token(installation),number?"PATCH":"POST",input)),

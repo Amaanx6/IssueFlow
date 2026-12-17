@@ -1,6 +1,6 @@
 import { canShowCachedData, invalidateWorkspace } from "@/lib/query-cache";
 import { WorkspaceSelect } from "@/components/WorkspaceSelect";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
@@ -11,7 +11,6 @@ import {
   CircleCheck,
   CircleDashed,
   Columns3,
-  Signal,
   MessageSquare,
   Pencil,
   Plus,
@@ -811,7 +810,7 @@ function IssueEditorBody({
         </ul>
       </section>
 
-      <IssueGitHubPanel issueId={d.id} />
+      <IssueGitHubPanel issueId={d.id} userId={user.id} />
 
       <section aria-label="Issue history" className="space-y-2 border-t pt-4">
         <h3 className="text-sm font-semibold">History</h3>
@@ -1045,6 +1044,7 @@ export function IssuesWorkspace({
     enabled: mode === "notifications",
   });
 
+  const attempt = useRef<{ draft: string; key: string } | null>(null);
   const createIssueMutation = useMutation({
     mutationFn: async (payload: {
       title: string;
@@ -1055,10 +1055,19 @@ export function IssuesWorkspace({
       dueDate?: string | null;
       labelIds?: string[];
     }) => {
-      const res = await http.post(`/projects/${projectId}/issues`, payload);
+      // A lost response can follow a committed write. Replay that receipt on retry.
+      const draft = JSON.stringify([user.id, projectId, payload]);
+      if (attempt.current?.draft !== draft) {
+        attempt.current = { draft, key: crypto.randomUUID() };
+      }
+      const res = await http.post(`/projects/${projectId}/issues`, payload, {
+        headers: { "Idempotency-Key": attempt.current.key },
+        timeout: 60000,
+      });
       return issueDetail.parse(res.data.data);
     },
     onSuccess: async (created) => {
+      attempt.current = null;
       setCreateOpen(false);
       setNewTitle("");
       setNewDesc("");
@@ -1822,8 +1831,7 @@ export function IssuesWorkspace({
               {groups.map(group => <section key={group.status} aria-label={STATUS_LABEL[group.status] ?? PRIORITY_LABEL[group.status] ?? "All issues"}>
                 <div className="workspace-group-heading"><button type="button" aria-expanded={!collapsedGroups.includes(group.status)} aria-label={`Toggle ${STATUS_LABEL[group.status] ?? PRIORITY_LABEL[group.status] ?? "All issues"}`} onClick={() => setCollapsedGroups(prev => prev.includes(group.status) ? prev.filter(key => key !== group.status) : [...prev, group.status])} className="workspace-group-toggle">{collapsedGroups.includes(group.status) ? "▸" : "▾"}</button><span className="workspace-status" data-status={group.status}>{group.status === "done" ? <CircleCheck size={15} /> : group.status === "in_progress" ? <CircleDashed size={15} /> : <Circle size={15} />}</span>{STATUS_LABEL[group.status] ?? PRIORITY_LABEL[group.status] ?? "All issues"} <span className="text-muted-foreground">{group.items.length}</span></div>
                 <ul hidden={collapsedGroups.includes(group.status)}>{group.items.map(item => <li key={item.id} className="workspace-issue-line" data-selected={drawerIssueId === item.id}>
-                  <span className="workspace-status" data-priority={item.priority} title={PRIORITY_LABEL[item.priority]}><Signal size={15} aria-hidden /><span className="sr-only">{PRIORITY_LABEL[item.priority]}</span></span>
-                  <span className="workspace-issue-key">{item.key}</span>
+                  <span className="workspace-issue-key" title={PRIORITY_LABEL[item.priority]}>{item.key}</span>
                   <button type="button" className="workspace-issue-title" onClick={() => { if (drawerDirty) setDiscardPrompt(true); else setDrawerIssueId(item.id); }}>{item.title}</button>
                   <span className="workspace-issue-project">{showProject ? item.project.name : ""}</span>
                   <span className="workspace-issue-date">{showDates && item.dueDate ? new Date(item.dueDate).toLocaleDateString(undefined, {month: "short", day: "numeric", timeZone: "UTC"}) : ""}</span>

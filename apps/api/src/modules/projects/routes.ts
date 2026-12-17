@@ -23,7 +23,7 @@ import { access, membership } from "./access.js";
 import { projectViews } from "./view.js";
 import { transaction } from "../../config/transaction.js";
 import { event } from "../events.js";
-import {disconnectRequired} from "../github/routes.js";
+import {disconnectProject, disconnectRequired} from "../github/routes.js";
 import { limitModel, retryAfter } from "../auth/limit.js";
 // Serialize name-changing operations per owner, including concurrent creates.
 async function ensureUniqueName(ctx: Context, ownerId: string, name: string, session: import("mongoose").ClientSession, exclude?: Types.ObjectId) {
@@ -315,7 +315,8 @@ export function projectRoutes(
               "VALIDATION_ERROR",
               "Confirm the project key.",
             );
-          if(action==="archive"||action==="trash")await disconnectRequired(ctx,p._id,session);
+          if (action === "archive") await disconnectRequired(ctx, p._id, session);
+          if (action === "trash") await disconnectProject(ctx, p._id, actor, session);
           p.state = next;
           p.version++;
           await p.save({ session });

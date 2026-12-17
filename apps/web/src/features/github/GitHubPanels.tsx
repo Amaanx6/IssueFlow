@@ -45,7 +45,46 @@ export function GitHubProjectAction({ projectId, userId }: { projectId: string; 
   </Link>;
 }
 
-export function IssueGitHubPanel({ issueId }: { issueId: string }) {
+type Discussion = {
+  comments: { id: number; user: { login: string } | null; body?: string | null; created_at: string }[];
+  total: number;
+  closedBy: string | null;
+  closedAt: string | null;
+};
+
+function GitHubDiscussion({ issueId, userId }: { issueId: string; userId: string }) {
+  const [page, setPage] = useState(1);
+  const query = useQuery({
+    queryKey: ["github-discussion", userId, issueId, page],
+    queryFn: async ({ signal }) => (await http.get<{data: Discussion}>(
+      `/issues/${issueId}/github/discussion`, { params: { page }, signal, timeout: 35000 },
+    )).data.data,
+    refetchInterval: 60000,
+    retry: false,
+    gcTime: 0,
+  });
+  if (query.isPending) return <p>Loading GitHub comments…</p>;
+  if (!query.data) return <button type="button" onClick={() => void query.refetch()}>Retry loading GitHub comments</button>;
+  const { comments, closedBy, closedAt, total } = query.data;
+  if (!total && !closedBy && page === 1) return null;
+  return (
+    <section aria-label="GitHub discussion" className="space-y-2">
+      <h4 className="font-medium">GitHub comments ({total})</h4>
+      {comments.map(comment => (
+        <article key={comment.id} className="rounded border p-2">
+          <strong>@{comment.user?.login ?? "ghost"}</strong>{" "}
+          <time dateTime={comment.created_at}>{new Date(comment.created_at).toLocaleString()}</time>
+          <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{comment.body}</p>
+        </article>
+      ))}
+      {page > 1 && <button type="button" className="secondary px-2" onClick={() => setPage(page - 1)}>Previous comments</button>}
+      {page * 30 < total && <button type="button" className="secondary px-2" onClick={() => setPage(page + 1)}>More comments</button>}
+      {closedBy && <p><strong>@{closedBy}</strong> closed this issue on GitHub{closedAt && " · " + new Date(closedAt).toLocaleString()}</p>}
+    </section>
+  );
+}
+
+export function IssueGitHubPanel({ issueId, userId }: { issueId: string; userId: string }) {
   const client = useQueryClient();
   const [resolution, setResolution] = useState<"local" | "remote">("local");
   const [notice, setNotice] = useState<string | null>(null);
@@ -106,6 +145,9 @@ export function IssueGitHubPanel({ issueId }: { issueId: string }) {
         </span>
       </div>
 
+      {info.number && info.state !== "paused" && (
+        <GitHubDiscussion key={[userId, issueId, info.url, info.externalState].join(":")} issueId={issueId} userId={userId} />
+      )}
       {info.number && info.url && (
         <div className="flex items-center justify-between gap-2">
           <span className="font-mono text-muted-foreground">#{info.number}</span>

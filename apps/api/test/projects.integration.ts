@@ -112,7 +112,7 @@ it("serializes roster changes and transfers ownership without key collisions", a
   );
   const other = (
     await call(0, "post", "/projects")
-      .send({ name: "Transfer", key: "TY" })
+      .send({ name: "Second transfer", key: "TY" })
       .expect(201)
   ).body.data;
   await call(0, "post", "/projects/" + other.id + "/members")
