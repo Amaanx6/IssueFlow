@@ -12,6 +12,7 @@ import {issueAccess} from "../issues/service.js";
 import {transaction} from "../../config/transaction.js";
 import {event} from "../events.js";
 import {kickGithub} from "./worker.js";
+import {verifiedSession} from "../../middleware/auth.js";
 import {seal,actorToken} from "./secrets.js";
 const providerId=z.string().regex(/^[1-9]\d*$/).max(20);
 const labels=z.strictObject({low:z.string().min(1).max(50),medium:z.string().min(1).max(50),high:z.string().min(1).max(50),urgent:z.string().min(1).max(50)}).refine(v=>new Set(Object.values(v)).size===4);
@@ -21,7 +22,7 @@ const publicConnection=(c:InstanceType<Context["githubConnections"]>)=>({id:Stri
 export async function disconnectRequired(ctx:Context,projectId:Types.ObjectId,session:import("mongoose").ClientSession){
 if(await ctx.githubConnections.exists({projectId,active:true}).session(session))throw new HttpError(409,"VERSION_CONFLICT","Disconnect GitHub first.");
 }
-export function githubRoutes(ctx:Context,config?:GitHubConfig):Router{
+export function githubRoutes(ctx:Context,config:GitHubConfig|undefined,secret:string,ping:()=>Promise<boolean>):Router{
 const router=Router();
 router.use(["/github","/projects/:projectId/github","/issues/:issueId/github"],(_req,_res,next)=>{
 if(!config)throw new HttpError(503,"INTEGRATION_UNAVAILABLE","GitHub integration is not configured.");_res.set("Cache-Control","no-store");next();
@@ -41,22 +42,28 @@ res.json({data:rows.map(r=>({id:String(r.id),login:r.account.login,repositorySel
 router.post("/github/connect",async(req,res)=>{
 const {projectId}=parse(z.strictObject({projectId:objectId}),req.body),actor=req.user!.id;
 await access(ctx,projectId,actor,{owner:true,write:true});
+const session=verifiedSession(req,secret);
+if(!session||session._id!==actor)throw new HttpError(401,"UNAUTHENTICATED","Authentication required.");
 const state=randomBytes(32).toString("hex");
-await new ctx.githubStates({digest:digest(state),actorId:actor,projectId,expiresAt:new Date(Date.now()+600000)}).save();
+await new ctx.githubStates({digest:digest(state),actorId:actor,projectId,sessionVersion:session.sessionVersion,expiresAt:new Date(Date.now()+600000)}).save();
 res.set("Cache-Control","no-store");
 res.json({data:{authorizationUrl:config!.provider.authorize(state)}});
 });
 router.get("/github/callback",async(req,res)=>{
 const input=parse(z.strictObject({state:z.string().length(64),code:z.string().min(1).max(512).optional(),error:z.string().max(100).optional(),error_description:z.string().max(1000).optional(),error_uri:z.string().max(1000).optional(),installation_id:providerId.optional(),setup_action:z.string().optional()}),req.query);
-const state=await ctx.githubStates.findOneAndDelete({digest:digest(input.state),actorId:req.user!.id,expiresAt:{$gt:new Date()}});
+if(!(await ping().catch(()=>false)))throw new HttpError(503,"DB_UNAVAILABLE","Database unavailable.");
+const session=verifiedSession(req,secret);
+const state=await ctx.githubStates.findOneAndDelete({digest:digest(input.state),expiresAt:{$gt:new Date()},...(session?{actorId:session._id,sessionVersion:session.sessionVersion}:{})});
 if(!state)throw new HttpError(400,"VALIDATION_ERROR","Authorization expired or does not match this account.");
-await access(ctx,String(state.projectId),req.user!.id,{owner:true,write:true});
+const actor=String(state.actorId);
+if(!Number.isSafeInteger(state.sessionVersion)||!await ctx.users.exists({_id:actor,sessionVersion:state.sessionVersion}))throw new HttpError(401,"UNAUTHENTICATED","Authorization session expired. Start again from IssueFlow.");
+await access(ctx,String(state.projectId),actor,{owner:true,write:true});
 if(input.error||!input.code){res.redirect(303,`/projects/${String(state.projectId)}/integrations?github=denied`);return;}
 const tokens=await config!.provider.exchange(input.code),viewer=await config!.provider.viewer(tokens.access_token);
 const existing=await ctx.githubGrants.findOne({githubId:String(viewer.id)});
-if(existing&&String(existing.actorId)!==req.user!.id)throw new HttpError(409,"VERSION_CONFLICT","GitHub account is already linked to another account.");
-const grant=await ctx.githubGrants.findOne({actorId:req.user!.id})??new ctx.githubGrants({actorId:req.user!.id});
-if(grant.githubId&&grant.githubId!==String(viewer.id)&&await ctx.githubConnections.exists({actorId:req.user!.id,active:true}))throw new HttpError(409,"VERSION_CONFLICT","Disconnect existing repositories before changing GitHub accounts.");
+if(existing&&String(existing.actorId)!==actor)throw new HttpError(409,"VERSION_CONFLICT","GitHub account is already linked to another account.");
+const grant=await ctx.githubGrants.findOne({actorId:actor})??new ctx.githubGrants({actorId:actor});
+if(grant.githubId&&grant.githubId!==String(viewer.id)&&await ctx.githubConnections.exists({actorId:actor,active:true}))throw new HttpError(409,"VERSION_CONFLICT","Disconnect existing repositories before changing GitHub accounts.");
 grant.set({githubId:String(viewer.id),login:viewer.login,token:seal(tokens.access_token,config!.encryptionKey),refreshToken:tokens.refresh_token?seal(tokens.refresh_token,config!.encryptionKey):undefined,expiresAt:tokens.expires_in?new Date(Date.now()+tokens.expires_in*1000):undefined});
 await grant.save();
 res.set("Cache-Control","no-store");

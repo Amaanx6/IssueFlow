@@ -21,12 +21,15 @@ export function featureRoutes(
       )
     )
       return next("router");
+    if (req.method === "GET" && req.path === "/github/callback") {
+      return next();
+    }
     return authenticate(req, res, next);
   });
   router.use("/projects", projectRoutes(ctx, config.secret, config.prefix));
   router.use(issueRoutes(ctx,config.github));
   router.use(collaborationRoutes(ctx));
   router.use(dashboardRoutes(ctx));
-  router.use(githubRoutes(ctx,config.github));
+  router.use(githubRoutes(ctx,config.github,config.secret,ping));
   return router;
 }

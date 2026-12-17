@@ -5,7 +5,7 @@ const text={type:String,required:true} as const;
 const snapshot=new Schema({title:String,description:String,status:String,priority:String,assigneeId:{type:String,default:null}},{_id:false});
 const grant=new Schema({actorId:id,githubId:text,login:text,token:text,refreshToken:String,expiresAt:Date},options);
 grant.index({actorId:1},{unique:true});grant.index({githubId:1},{unique:true});
-const state=new Schema({digest:text,actorId:id,projectId:id,expiresAt:{type:Date,required:true}},options);
+const state=new Schema({digest:text,actorId:id,projectId:id,sessionVersion:{type:Number,required:true},expiresAt:{type:Date,required:true}},options);
 state.index({digest:1},{unique:true});state.index({expiresAt:1},{expireAfterSeconds:0});
 const installation=new Schema({installationId:text,accountId:text,permissions:{issues:String,pull_requests:String},state:{...text,enum:["active","paused"]}},options);
 installation.index({installationId:1},{unique:true});
