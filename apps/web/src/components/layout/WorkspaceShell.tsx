@@ -1,14 +1,39 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { FolderKanban, LayoutGrid, LogOut, Menu, X } from "lucide-react";
+import {
+  Bell,
+  CheckSquare,
+  FolderKanban,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  Search,
+  X,
+} from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { projectSummary, type Account } from "@issueflow/shared";
+import {
+  issueSummary,
+  projectSummary,
+  type Account,
+} from "@issueflow/shared";
 import { Brand } from "@/components/Brand";
 import { http } from "@/lib/http";
 
 const projectListSchema = z.object({
   data: z.array(projectSummary),
+});
+
+const notificationsSummarySchema = z.object({
+  unreadTotal: z.number().optional(),
+  data: z.array(z.unknown()),
+});
+
+const searchResultSchema = z.object({
+  data: z.object({
+    projects: z.array(projectSummary),
+    issues: z.array(issueSummary),
+  }),
 });
 
 interface WorkspaceShellProps {
@@ -32,6 +57,8 @@ export function WorkspaceShell({
 }: WorkspaceShellProps) {
   const { pathname } = useLocation();
   const [navOpen, setNavOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
   const recentQuery = useQuery({
     queryKey: ["projects", user.id, "recent"],
@@ -43,13 +70,43 @@ export function WorkspaceShell({
     },
   });
 
+  const inboxQuery = useQuery({
+    queryKey: ["notifications", user.id, "badge"],
+    queryFn: async ({ signal }) => {
+      const res = await http.get("/notifications?page=1&pageSize=1", {
+        signal,
+      });
+      return notificationsSummarySchema.parse(res.data).unreadTotal ?? 0;
+    },
+  });
+
+  const searchQueryResult = useQuery({
+    queryKey: ["search", user.id, searchQuery.trim()],
+    queryFn: async ({ signal }) => {
+      const q = encodeURIComponent(searchQuery.trim());
+      const res = await http.get(`/search?q=${q}`, { signal });
+      return searchResultSchema.parse(res.data).data;
+    },
+    enabled: searchOpen && searchQuery.trim().length > 0,
+  });
+
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setNavOpen(false);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+        return;
+      }
+      if (e.key === "Escape") {
+        setNavOpen(false);
+        setSearchOpen(false);
+      }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  const unreadCount = inboxQuery.data ?? 0;
 
   const navClass = (active: boolean) =>
     active
@@ -90,6 +147,18 @@ export function WorkspaceShell({
             <span>Overview</span>
           </Link>
           <Link
+            to="/my-issues"
+            onClick={() => setNavOpen(false)}
+            className={navClass(pathname === "/my-issues")}
+          >
+            <CheckSquare
+              size={16}
+              aria-hidden
+              className={pathname === "/my-issues" ? "text-primary" : ""}
+            />
+            <span>My issues</span>
+          </Link>
+          <Link
             to="/projects"
             onClick={() => setNavOpen(false)}
             className={navClass(pathname.startsWith("/projects"))}
@@ -101,6 +170,23 @@ export function WorkspaceShell({
             />
             <span>Projects</span>
           </Link>
+          <Link
+            to="/notifications"
+            onClick={() => setNavOpen(false)}
+            className={navClass(pathname === "/notifications")}
+          >
+            <Bell
+              size={16}
+              aria-hidden
+              className={pathname === "/notifications" ? "text-primary" : ""}
+            />
+            <span className="flex-1 text-left">Notifications</span>
+            {unreadCount > 0 && (
+              <span className="rounded bg-[var(--interactive)] px-1.5 py-0.5 font-mono text-xs text-primary">
+                {unreadCount}
+              </span>
+            )}
+          </Link>
         </nav>
         {recentQuery.data && recentQuery.data.length > 0 && (
           <div className="border-t px-3 py-3">
@@ -109,7 +195,7 @@ export function WorkspaceShell({
             </p>
             <ul className="space-y-0.5">
               {recentQuery.data.map((p) => {
-                const target = `/projects/${p.id}/members`;
+                const target = `/projects/${p.id}/issues`;
                 const active = pathname === target;
                 return (
                   <li key={p.id}>
@@ -159,6 +245,110 @@ export function WorkspaceShell({
     </div>
   );
 
+  const searchDialog = searchOpen && (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Global search"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-16"
+    >
+      <div className="w-full max-w-lg rounded-xl border bg-[var(--raised)] p-4 text-foreground shadow-xl">
+        <div className="flex items-center gap-2 border-b pb-3">
+          <Search size={16} aria-hidden className="text-muted-foreground" />
+          <input
+            type="search"
+            autoFocus
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search projects, keys, or issues..."
+            className="h-10 flex-1 bg-transparent text-sm text-foreground outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => setSearchOpen(false)}
+            aria-label="Close search"
+            className="grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-[var(--interactive)] hover:text-foreground"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <div className="mt-3 max-h-80 overflow-y-auto text-sm">
+          {!searchQuery.trim() ? (
+            <p className="py-4 text-center text-xs text-muted-foreground">
+              Type a project name, key, or issue title to search.
+            </p>
+          ) : searchQueryResult.isFetching ? (
+            <p className="py-4 text-center text-xs text-muted-foreground">
+              Searching...
+            </p>
+          ) : (
+            <div className="space-y-4">
+              <div>
+                <p className="mb-1 text-xs font-medium text-muted-foreground">
+                  Projects
+                </p>
+                {(searchQueryResult.data?.projects.length ?? 0) === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No matching projects.
+                  </p>
+                ) : (
+                  <ul className="divide-y">
+                    {searchQueryResult.data!.projects.map((p) => (
+                      <li key={p.id}>
+                        <Link
+                          to={`/projects/${p.id}/issues`}
+                          onClick={() => setSearchOpen(false)}
+                          className="flex min-h-10 items-center justify-between px-1 py-1.5 hover:underline"
+                        >
+                          <span className="font-medium">{p.name}</span>
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {p.key}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div>
+                <p className="mb-1 text-xs font-medium text-muted-foreground">
+                  Issues
+                </p>
+                {(searchQueryResult.data?.issues.length ?? 0) === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No matching issues.
+                  </p>
+                ) : (
+                  <ul className="divide-y">
+                    {searchQueryResult.data!.issues.map((item) => (
+                      <li key={item.id}>
+                        <Link
+                          to={`/issues/${item.id}`}
+                          onClick={() => setSearchOpen(false)}
+                          className="flex min-h-10 items-center justify-between gap-2 px-1 py-1.5 hover:underline"
+                        >
+                          <span className="truncate">
+                            <span className="mr-2 font-mono text-xs text-muted-foreground">
+                              {item.key}
+                            </span>
+                            <span className="font-medium">{item.title}</span>
+                          </span>
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            {item.project.name}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="fixed inset-0 flex overflow-hidden bg-[var(--background)] text-foreground">
       <aside
@@ -183,6 +373,8 @@ export function WorkspaceShell({
         </div>
       )}
 
+      {searchDialog}
+
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
         <header className="flex h-[60px] shrink-0 items-center justify-between border-b bg-[var(--background)] px-4 md:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -199,9 +391,18 @@ export function WorkspaceShell({
               {title}
             </h1>
           </div>
-          {headerActions && (
-            <div className="flex items-center gap-2">{headerActions}</div>
-          )}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search"
+              className="secondary min-h-11 px-3 text-sm"
+            >
+              <Search size={15} aria-hidden />
+              <span className="hidden sm:inline">Search</span>
+            </button>
+            {headerActions}
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">

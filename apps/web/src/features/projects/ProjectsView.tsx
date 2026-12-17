@@ -135,7 +135,7 @@ export function ProjectsView({
       setSearchParams(searchParams, { replace: true });
       await client.invalidateQueries({ queryKey: ["projects", user.id] });
       await client.invalidateQueries({ queryKey: ["dashboard", user.id] });
-      navigate(`/projects/${created.id}/members`);
+      navigate(`/projects/${created.id}/issues`);
     },
     onError: (err) => {
       if (isAxiosError(err)) {
@@ -378,9 +378,19 @@ export function ProjectsView({
         logoutFailed={logoutFailed}
         onSignOut={onSignOut}
         headerActions={
-          <Link to="/projects" className="secondary min-h-11 px-3.5 text-sm">
-            All projects
-          </Link>
+          <div className="flex items-center gap-2">
+            {projectId && (
+              <Link
+                to={`/projects/${projectId}/issues`}
+                className="secondary min-h-11 px-3.5 text-sm"
+              >
+                Issues
+              </Link>
+            )}
+            <Link to="/projects" className="secondary min-h-11 px-3.5 text-sm">
+              All projects
+            </Link>
+          </div>
         }
       >
         {detailQuery.isPending ? (
@@ -616,7 +626,7 @@ export function ProjectsView({
                       {p.key}
                     </span>
                     <Link
-                      to={`/projects/${p.id}/members`}
+                      to={`/projects/${p.id}/issues`}
                       className="truncate text-sm font-semibold text-foreground hover:underline"
                     >
                       {p.name}
@@ -628,10 +638,10 @@ export function ProjectsView({
                   </p>
                 </div>
                 <Link
-                  to={`/projects/${p.id}/members`}
+                  to={`/projects/${p.id}/issues`}
                   className="secondary min-h-11 px-3.5 text-sm"
                 >
-                  Open members
+                  Open issues
                 </Link>
               </li>
             ))}

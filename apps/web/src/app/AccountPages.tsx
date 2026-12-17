@@ -11,10 +11,11 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { ArrowLeft, LogOut } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Connectivity } from "@/Connectivity";
 import { DashboardOverview } from "@/features/dashboard/DashboardOverview";
 import { ProjectsView } from "@/features/projects/ProjectsView";
+import { IssuesWorkspace } from "@/features/issues/IssuesWorkspace";
 import { AuthForm } from "@/features/auth/AuthForm";
 import { useSession } from "@/features/auth/session";
 import { http } from "@/lib/http";
@@ -22,7 +23,15 @@ import { http } from "@/lib/http";
 function ProtectedRoute({
   view,
 }: {
-  view: "overview" | "projects" | "project-members";
+  view:
+    | "overview"
+    | "projects"
+    | "project-members"
+    | "project-issues"
+    | "project-activity"
+    | "my-issues"
+    | "issue-detail"
+    | "notifications";
 }) {
   const navigate = useNavigate();
   const { query, replace } = useSession();
@@ -68,10 +77,22 @@ function ProtectedRoute({
     );
   }
 
+  if (view === "projects" || view === "project-members") {
+    return (
+      <ProjectsView
+        user={query.data}
+        mode={view === "project-members" ? "members" : "directory"}
+        signingOut={logout === "pending"}
+        logoutFailed={logout === "failed"}
+        onSignOut={signOut}
+      />
+    );
+  }
+
   return (
-    <ProjectsView
+    <IssuesWorkspace
       user={query.data}
-      mode={view === "project-members" ? "members" : "directory"}
+      mode={view}
       signingOut={logout === "pending"}
       logoutFailed={logout === "failed"}
       onSignOut={signOut}
@@ -92,16 +113,36 @@ export default function AccountPages() {
   const isWorkspace =
     pathname === "/dashboard" ||
     pathname === "/projects" ||
-    /^\/projects\/[^/]+\/members$/.test(pathname);
+    pathname === "/my-issues" ||
+    pathname === "/notifications" ||
+    /^\/projects\/[^/]+\/(members|issues|activity)$/.test(pathname) ||
+    /^\/issues\/[^/]+$/.test(pathname);
 
   if (isWorkspace) {
     return (
       <Routes>
         <Route path="/dashboard" element={<ProtectedRoute view="overview" />} />
         <Route path="/projects" element={<ProtectedRoute view="projects" />} />
+        <Route path="/my-issues" element={<ProtectedRoute view="my-issues" />} />
+        <Route
+          path="/notifications"
+          element={<ProtectedRoute view="notifications" />}
+        />
         <Route
           path="/projects/:projectId/members"
           element={<ProtectedRoute view="project-members" />}
+        />
+        <Route
+          path="/projects/:projectId/issues"
+          element={<ProtectedRoute view="project-issues" />}
+        />
+        <Route
+          path="/projects/:projectId/activity"
+          element={<ProtectedRoute view="project-activity" />}
+        />
+        <Route
+          path="/issues/:issueId"
+          element={<ProtectedRoute view="issue-detail" />}
         />
       </Routes>
     );

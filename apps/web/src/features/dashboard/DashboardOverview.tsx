@@ -127,30 +127,42 @@ export function DashboardOverview({
               <span>As of {data.asOf} (UTC)</span>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl border bg-[var(--muted)] p-4">
+              <Link
+                to="/my-issues?status=open"
+                className="rounded-xl border bg-[var(--muted)] p-4 hover:border-[var(--strong)]"
+              >
                 <p className="text-xs text-muted-foreground">Open</p>
                 <p className="mt-1 font-mono text-2xl font-semibold text-foreground">
                   {data.counts.open}
                 </p>
-              </div>
-              <div className="rounded-xl border bg-[var(--muted)] p-4">
+              </Link>
+              <Link
+                to="/my-issues?status=in_progress"
+                className="rounded-xl border bg-[var(--muted)] p-4 hover:border-[var(--strong)]"
+              >
                 <p className="text-xs text-muted-foreground">In progress</p>
                 <p className="mt-1 font-mono text-2xl font-semibold text-foreground">
                   {data.counts.inProgress}
                 </p>
-              </div>
-              <div className="rounded-xl border bg-[var(--muted)] p-4">
+              </Link>
+              <Link
+                to="/my-issues?status=done"
+                className="rounded-xl border bg-[var(--muted)] p-4 hover:border-[var(--strong)]"
+              >
                 <p className="text-xs text-muted-foreground">Done</p>
                 <p className="mt-1 font-mono text-2xl font-semibold text-foreground">
                   {data.counts.done}
                 </p>
-              </div>
-              <div className="rounded-xl border bg-[var(--muted)] p-4">
+              </Link>
+              <Link
+                to="/my-issues?due=overdue"
+                className="rounded-xl border bg-[var(--muted)] p-4 hover:border-[var(--strong)]"
+              >
                 <p className="text-xs text-muted-foreground">Overdue (UTC)</p>
                 <p className="mt-1 font-mono text-2xl font-semibold text-[var(--destructive)]">
                   {data.counts.overdue}
                 </p>
-              </div>
+              </Link>
             </div>
           </section>
 
@@ -195,14 +207,17 @@ export function DashboardOverview({
                       key={item.id}
                       className="flex items-center justify-between gap-3 py-2.5 text-sm"
                     >
-                      <div className="min-w-0">
+                      <Link
+                        to={`/issues/${item.id}`}
+                        className="min-w-0 flex-1 hover:underline"
+                      >
                         <span className="mr-2 font-mono text-xs text-muted-foreground">
                           {item.key}
                         </span>
                         <span className="font-medium text-foreground">
                           {item.title}
                         </span>
-                      </div>
+                      </Link>
                       <span className="shrink-0 font-mono text-xs text-muted-foreground">
                         {item.dueDate ? `${item.dueDate} UTC` : "No due date"}
                       </span>
@@ -240,11 +255,14 @@ export function DashboardOverview({
                         <span className="text-muted-foreground">
                           {entry.action}
                         </span>
-                        {entry.issueKey && (
-                          <span className="ml-2 font-mono text-xs text-muted-foreground">
+                        {entry.issueId && entry.issueKey ? (
+                          <Link
+                            to={`/issues/${entry.issueId}`}
+                            className="ml-2 font-mono text-xs text-primary hover:underline"
+                          >
                             {entry.issueKey}
-                          </span>
-                        )}
+                          </Link>
+                        ) : null}
                       </div>
                       <span className="shrink-0 font-mono text-xs text-muted-foreground">
                         {entry.createdAt.slice(0, 10)}
