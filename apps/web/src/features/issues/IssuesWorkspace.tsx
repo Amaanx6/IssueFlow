@@ -1,3 +1,4 @@
+import { canShowCachedData, invalidateWorkspace } from "@/lib/query-cache";
 import { WorkspaceSelect } from "@/components/WorkspaceSelect";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -254,8 +255,7 @@ function IssueEditorBody({
       setDirty(false);
       onDirtyChange(false);
       client.setQueryData(["issue-detail", user.id, d.id], updated);
-      await client.invalidateQueries({ queryKey: ["issues", user.id] });
-      await client.invalidateQueries({ queryKey: ["dashboard", user.id] });
+      invalidateWorkspace(client, user.id);
       await client.invalidateQueries({
         queryKey: ["issue-activity", user.id, d.id],
       });
@@ -291,8 +291,7 @@ function IssueEditorBody({
       setDeleteConfirm(false);
       onDirtyChange(false);
       onCloseDrawer();
-      await client.invalidateQueries({ queryKey: ["issues", user.id] });
-      await client.invalidateQueries({ queryKey: ["dashboard", user.id] });
+      invalidateWorkspace(client, user.id);
       if (mode === "issue-detail" && projectId) {
         navigate(`/projects/${projectId}/issues`, { replace: true });
       } else if (mode === "issue-detail") {
@@ -1077,8 +1076,7 @@ export function IssuesWorkspace({
       setNewDueDate("");
       setNewLabelIds([]);
       setCreateError(null);
-      await client.invalidateQueries({ queryKey: ["issues", user.id] });
-      await client.invalidateQueries({ queryKey: ["dashboard", user.id] });
+      invalidateWorkspace(client, user.id);
       setDrawerIssueId(created.id);
     },
     onError: (err) => {
@@ -1355,7 +1353,7 @@ export function IssuesWorkspace({
         />
       );
     }
-    if (detailQuery.isError || !d) {
+    if (!d || (detailQuery.isError && !canShowCachedData(d, detailQuery.error))) {
       return (
         <section className="rounded-xl border bg-[var(--muted)] p-6">
           <h2 className="text-base font-semibold">Issue unavailable</h2>
@@ -1479,6 +1477,8 @@ export function IssuesWorkspace({
             aria-busy="true"
             className="h-40 rounded-xl border bg-[var(--muted)]"
           />
+        ) : notificationsQuery.isError && !canShowCachedData(notificationsQuery.data, notificationsQuery.error) ? (
+          <p role="alert" className="p-4 text-sm">Unable to load data. Reconnecting automatically.</p>
         ) : items.length === 0 ? (
           <section className="workspace-empty p-6 text-center">
             <Bell size={28} aria-hidden className="mx-auto mb-4 text-muted-foreground" />
@@ -1575,6 +1575,8 @@ export function IssuesWorkspace({
             aria-busy="true"
             className="h-40 rounded-xl border bg-[var(--muted)]"
           />
+        ) : projectActivityQuery.isError && !canShowCachedData(projectActivityQuery.data, projectActivityQuery.error) ? (
+          <p role="alert" className="p-4 text-sm">Unable to load data. Reconnecting automatically.</p>
         ) : events.length === 0 ? (
           <section className="rounded-xl border bg-[var(--muted)] p-6 text-center">
             <h2 className="text-base font-semibold">No changes yet</h2>
@@ -1780,7 +1782,7 @@ export function IssuesWorkspace({
                 />
               ))}
             </div>
-          ) : issuesQuery.isError ? (
+          ) : issuesQuery.isError && !canShowCachedData(issuesQuery.data, issuesQuery.error) ? (
             <section className="rounded-xl border bg-[var(--muted)] p-6">
               <h2 className="text-base font-semibold">
                 Couldn&apos;t load issues

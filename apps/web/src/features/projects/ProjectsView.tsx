@@ -1,3 +1,4 @@
+import { canShowCachedData, invalidateWorkspace } from "@/lib/query-cache";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -70,7 +71,7 @@ function ProjectSettingsForm({
       setEditError(null);
       setEditNotice("Project details saved.");
       client.setQueryData(["project", userId, projectId], updated);
-      await client.invalidateQueries({ queryKey: ["projects", userId] });
+      invalidateWorkspace(client, userId);
     },
     onError: (err) => {
       setEditNotice(null);
@@ -231,8 +232,8 @@ export function ProjectsView({
       setFormError(null);
       searchParams.delete("new");
       setSearchParams(searchParams, { replace: true });
-      await client.invalidateQueries({ queryKey: ["projects", user.id] });
-      await client.invalidateQueries({ queryKey: ["dashboard", user.id] });
+      client.setQueryData(["project", user.id, created.id], created);
+      invalidateWorkspace(client, user.id);
       navigate(`/projects/${created.id}/members`);
     },
     onError: (err) => {
@@ -266,7 +267,7 @@ export function ProjectsView({
       setMemberError(null);
       setMemberNotice("Teammate added to project.");
       client.setQueryData(["project", user.id, projectId], refreshed);
-      await client.invalidateQueries({ queryKey: ["projects", user.id] });
+      invalidateWorkspace(client, user.id);
     },
     onError: (err) => {
       setMemberNotice(null);
@@ -480,7 +481,7 @@ export function ProjectsView({
             aria-busy="true"
             className="h-48 rounded-xl border bg-[var(--muted)]"
           />
-        ) : detailQuery.isError || !project ? (
+        ) : !project || (detailQuery.isError && !canShowCachedData(project, detailQuery.error)) ? (
           <section className="rounded-xl border bg-[var(--muted)] p-6">
             <h2 className="text-base font-semibold">Project unavailable</h2>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -634,7 +635,7 @@ export function ProjectsView({
             />
           ))}
         </div>
-      ) : listQuery.isError ? (
+      ) : listQuery.isError && !canShowCachedData(listQuery.data, listQuery.error) ? (
         <section className="rounded-xl border bg-[var(--muted)] p-6">
           <h2 className="text-base font-semibold">Couldn&apos;t load projects</h2>
           <p className="mt-1 text-sm text-muted-foreground">

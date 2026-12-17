@@ -13,7 +13,11 @@ export function useSession() {
         const response = await http.get("/auth/me", { signal });
         return account.parse(response.data.data);
       } catch (error) {
-        if (isAxiosError(error) && error.response?.status === 401) return null;
+        if (isAxiosError(error) && error.response?.status === 401) {
+          await client.cancelQueries({ predicate: q => q.queryKey[0] !== "session" });
+          client.removeQueries({ predicate: q => q.queryKey[0] !== "session" });
+          return null;
+        }
         throw error;
       }
     },

@@ -1,3 +1,4 @@
+import { canShowCachedData } from "@/lib/query-cache";
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, User, Shield, FolderKanban, Users } from "lucide-react";
@@ -61,7 +62,7 @@ export function SettingsView({ user }: { user: Account }) {
       {(tab === "projects" || tab === "members") && <div className="mt-6 space-y-4">
         <p className="text-sm text-muted-foreground">Manage projects and their existing access permissions.</p>
         <Link to="/projects" className="secondary inline-flex">Open project directory</Link>
-        {projects.isPending ? <p>Loading projects...</p> : projects.isError ? <button onClick={() => void projects.refetch()}>Could not load projects. Retry</button> : <div className="divide-y rounded-lg border">{projects.data.length === 0 && <p className="p-4 text-sm">No active projects on this page.</p>}{projects.data.map(p => <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><span>{p.name} <span className="text-xs text-muted-foreground">{p.key}</span></span><Link className="secondary" to={`/projects/${p.id}/${tab === "members" ? "members" : "issues"}`}>{tab === "members" ? "Manage members" : "Open project"}</Link></div>)}</div>}
+        {projects.isPending ? <p>Loading projects...</p> : !projects.data || (projects.isError && !canShowCachedData(projects.data, projects.error)) ? <button onClick={() => void projects.refetch()}>Could not load projects. Retry</button> : <div className="divide-y rounded-lg border">{projects.data.length === 0 && <p className="p-4 text-sm">No active projects on this page.</p>}{projects.data.map(p => <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><span>{p.name} <span className="text-xs text-muted-foreground">{p.key}</span></span><Link className="secondary" to={`/projects/${p.id}/${tab === "members" ? "members" : "issues"}`}>{tab === "members" ? "Manage members" : "Open project"}</Link></div>)}</div>}
         <div className="flex gap-3"><button className="secondary" disabled={page === 1} onClick={() => setPage(p => p-1)}>Previous</button><button className="secondary" disabled={(projects.data?.length ?? 0) < 20} onClick={() => setPage(p => p+1)}>Next</button></div>
       </div>}
       {message && <p className="mt-4 text-sm" role={failed ? "alert" : "status"}>{message}</p>}

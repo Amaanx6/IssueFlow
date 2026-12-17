@@ -1,3 +1,4 @@
+import { canShowCachedData, invalidateWorkspace } from "@/lib/query-cache";
 import { WorkspaceSelect } from "@/components/WorkspaceSelect";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -274,11 +275,7 @@ export function BoardView({
     onSettled: async () => {
       setMovingId(null);
       setDraggingId(null);
-      await client.invalidateQueries({
-        queryKey: ["board-lane", user.id, projectId],
-      });
-      await client.invalidateQueries({ queryKey: ["issues", user.id] });
-      await client.invalidateQueries({ queryKey: ["dashboard", user.id] });
+      invalidateWorkspace(client, user.id);
     },
   });
 
@@ -481,7 +478,7 @@ export function BoardView({
                     <div className="h-24 rounded-lg border bg-[var(--raised)]" />
                     <div className="h-24 rounded-lg border bg-[var(--raised)]" />
                   </div>
-                ) : q.isError ? (
+                ) : q.isError && !canShowCachedData(q.data, q.error) ? (
                   <div className="rounded-lg border bg-[var(--raised)] p-3 text-xs">
                     <p className="text-[var(--destructive)]">
                       Could not load {lane.label}.

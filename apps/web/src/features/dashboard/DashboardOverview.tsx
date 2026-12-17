@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { DashboardCharts } from "./DashboardCharts";
+import { DashboardCharts, useDashboardAnalytics } from "./DashboardCharts";
 import { Link } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderPlus, RefreshCw } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { FolderPlus } from "lucide-react";
 import { isAxiosError } from "axios";
 import { dashboard, type Account } from "@issueflow/shared";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
+import { canShowCachedData } from "@/lib/query-cache";
 import { http } from "@/lib/http";
 
 interface DashboardOverviewProps {
@@ -21,8 +22,8 @@ export function DashboardOverview({
   logoutFailed,
   onSignOut,
 }: DashboardOverviewProps) {
-  const client = useQueryClient();
   const [days, setDays] = useState(30);
+  const analytics = useDashboardAnalytics(user.id, days);
 
   const overview = useQuery({
     queryKey: ["dashboard", user.id],
@@ -31,12 +32,6 @@ export function DashboardOverview({
       return dashboard.parse(res.data.data);
     },
   });
-
-  function refreshAll() {
-    void client.invalidateQueries({ queryKey: ["dashboard", user.id] });
-    void overview.refetch();
-    void client.invalidateQueries({ queryKey: ["dashboard-analytics", user.id] });
-  }
 
   const dbUnavailable =
     isAxiosError(overview.error) &&
@@ -53,24 +48,6 @@ export function DashboardOverview({
       onSignOut={onSignOut}
       headerActions={
         <>
-          {overview.isFetching && !overview.isPending && (
-            <span role="status" className="text-xs text-muted-foreground">
-              Updating...
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={refreshAll}
-            disabled={overview.isFetching}
-            className="secondary min-h-11 px-3.5 text-sm"
-          >
-            <RefreshCw
-              size={15}
-              aria-hidden
-              className={overview.isFetching ? "motion-safe:animate-spin" : ""}
-            />
-            <span>Refresh</span>
-          </button>
           <Link to="/projects?new=1" className="primary min-h-11 px-3.5 text-sm">
             <FolderPlus size={15} aria-hidden />
             <span>New project</span>
@@ -93,7 +70,7 @@ export function DashboardOverview({
             <div className="h-48 rounded-xl border bg-[var(--muted)] p-4" />
           </div>
         </div>
-      ) : overview.isError && !data ? (
+      ) : overview.isError && !canShowCachedData(data, overview.error) ? (
         <section
           aria-label="Overview error"
           className="rounded-xl border bg-[var(--muted)] p-6"
@@ -110,7 +87,7 @@ export function DashboardOverview({
           </p>
           <button
             type="button"
-            onClick={refreshAll}
+            onClick={() => void overview.refetch()}
             disabled={overview.isFetching}
             className="primary mt-4"
           >
@@ -119,12 +96,6 @@ export function DashboardOverview({
         </section>
       ) : data ? (
         <div className="space-y-6">
-          {overview.isError && (
-            <p role="alert" className="feedback">
-              Showing cached data. Latest refresh failed.
-            </p>
-          )}
-
           <section aria-label="Issue counts">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span className="text-sm font-semibold text-foreground">Issue activity</span>
@@ -170,7 +141,7 @@ export function DashboardOverview({
             </div>
           </section>
 
-          <DashboardCharts userId={user.id} days={days} setDays={setDays} counts={data.counts} priorities={data.priorityCounts} />
+          <DashboardCharts analytics={analytics} days={days} setDays={setDays} counts={data.counts} priorities={data.priorityCounts} />
 
           {data.recentProjects.length > 0 && (
             <section className="workspace-list">
