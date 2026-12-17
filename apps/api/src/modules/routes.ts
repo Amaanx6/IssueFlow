@@ -4,14 +4,25 @@ import { context } from "./context.js";
 import { createAuthMiddleware } from "../middleware/auth.js";
 import { projectRoutes } from "./projects/routes.js";
 import { issueRoutes } from "./issues/routes.js";
+import { collaborationRoutes } from "./collaboration/routes.js";
 export function featureRoutes(
   config: AuthConfig,
   ping: () => Promise<boolean>,
 ): Router {
   const ctx = context(config),
     router = Router();
-  router.use(createAuthMiddleware(ctx.users, config.secret, ping));
+  const authenticate = createAuthMiddleware(ctx.users, config.secret, ping);
+  router.use((req, res, next) => {
+    if (
+      !/^\/(projects|issues|notifications|dashboard|search|github)(\/|$)/.test(
+        req.path,
+      )
+    )
+      return next("router");
+    return authenticate(req, res, next);
+  });
   router.use("/projects", projectRoutes(ctx, config.secret, config.prefix));
   router.use(issueRoutes(ctx));
+  router.use(collaborationRoutes(ctx));
   return router;
 }
