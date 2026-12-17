@@ -16,6 +16,7 @@ import { Connectivity } from "@/Connectivity";
 import { DashboardOverview } from "@/features/dashboard/DashboardOverview";
 import { ProjectsView } from "@/features/projects/ProjectsView";
 import { IssuesWorkspace } from "@/features/issues/IssuesWorkspace";
+import { BoardView } from "@/features/board/BoardView";
 import { AuthForm } from "@/features/auth/AuthForm";
 import { useSession } from "@/features/auth/session";
 import { http } from "@/lib/http";
@@ -28,6 +29,7 @@ function ProtectedRoute({
     | "projects"
     | "project-members"
     | "project-issues"
+    | "project-board"
     | "project-activity"
     | "my-issues"
     | "issue-detail"
@@ -89,6 +91,17 @@ function ProtectedRoute({
     );
   }
 
+  if (view === "project-board") {
+    return (
+      <BoardView
+        user={query.data}
+        signingOut={logout === "pending"}
+        logoutFailed={logout === "failed"}
+        onSignOut={signOut}
+      />
+    );
+  }
+
   return (
     <IssuesWorkspace
       user={query.data}
@@ -115,7 +128,7 @@ export default function AccountPages() {
     pathname === "/projects" ||
     pathname === "/my-issues" ||
     pathname === "/notifications" ||
-    /^\/projects\/[^/]+\/(members|issues|activity)$/.test(pathname) ||
+    /^\/projects\/[^/]+\/(members|issues|board|activity)$/.test(pathname) ||
     /^\/issues\/[^/]+$/.test(pathname);
 
   if (isWorkspace) {
@@ -135,6 +148,10 @@ export default function AccountPages() {
         <Route
           path="/projects/:projectId/issues"
           element={<ProtectedRoute view="project-issues" />}
+        />
+        <Route
+          path="/projects/:projectId/board"
+          element={<ProtectedRoute view="project-board" />}
         />
         <Route
           path="/projects/:projectId/activity"
