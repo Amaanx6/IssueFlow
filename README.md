@@ -14,20 +14,18 @@ The intended workflow is simple: create a project, add teammates, report an issu
 
 ## Development status
 
-[PROJECT_REQUIREMENTS.md v2.0](PROJECT_REQUIREMENTS.md) governs development. The public preview uses illustrative data. Registration, sign-in, session restoration and sign-out use the API. The protected dashboard remains a welcome page through backend acceptance.
-
-Phase 3.1 adds shared contracts, models and isolated tests. Project access, issues, collaboration, read APIs and GitHub integration are planned for 3.2–3.6. Backend acceptance in 3.7 precedes dashboard deliveries 4.1–4.6, integration QA in 5 and release in 6. Each subphase needs separate approval.
+[PROJECT_REQUIREMENTS.md v2.0](PROJECT_REQUIREMENTS.md) governs development. The public preview uses illustrative data; authenticated workspaces use persisted API data. Implemented workflows include registration and sessions, project membership and ownership, issue creation and editing, filters, boards, comments, activity, notifications and optional GitHub integration. Release acceptance is pending; see [release evidence](docs/release-evidence.md) for verified results and outstanding gates.
 
 ## Technology stack
 
 | Layer | Technology |
 | --- | --- |
 | Frontend | React 19, Vite, TypeScript |
-| UI | Tailwind CSS, shadcn/ui (planned), Lucide React |
+| UI | Tailwind CSS, shadcn/ui, Lucide React |
 | Routing | React Router |
 | Server state | TanStack Query, Axios |
 | Forms and validation | React Hook Form, Zod |
-| Board interactions | dnd-kit (planned) |
+| Board interactions | dnd-kit |
 | Backend | Node.js, Express, TypeScript |
 | Database | MongoDB Atlas, Mongoose |
 | Authentication | JWT, HttpOnly cookies, bcryptjs |
@@ -110,11 +108,11 @@ Vite proxies `/api` requests to the local Express server. The latest foundation 
 
 ## Data model
 
-The [model declarations](apps/api/src/modules/models.ts) cover projects, issues, activities, labels, comments and notifications. Only account and rate-limit storage is active in the running API.
+The [model declarations](apps/api/src/modules/models.ts) cover projects, issues, activities, labels, comments and notifications. The authenticated API uses these models to persist workspace data.
 
 ## API reference
 
-[OpenAPI](docs/api/openapi.yaml) describes the existing health, readiness and account routes. The [coverage matrix](docs/api/coverage.md) separates future operations and tests.
+[OpenAPI](docs/api/openapi.yaml) documents API contracts. The [coverage matrix](docs/api/coverage.md) separates future operations and tests.
 
 ## Security and reliability
 
@@ -124,7 +122,7 @@ Project isolation is a core acceptance criterion: changing an issue or project i
 
 ## UI and design system
 
-IssueFlow targets a compact, developer-focused interface with neutral surfaces, clear typography, restrained accents and consistent component states. The centered landing page uses circular dots. Planned authenticated navigation connects Overview, My Issues, Projects, project issue lists, boards and team management.
+IssueFlow targets a compact, developer-focused interface with neutral surfaces, clear typography, restrained accents and consistent component states. The centered landing page uses circular dots. Authenticated navigation connects Overview, My Issues, Projects, project issue lists, boards and team management.
 
 The Google Stitch design specification provides screen-level references. Approved designs should be translated into reusable tokens and components rather than copied as isolated static pages. Design examples are illustrative; live dashboards must use real API data.
 
@@ -141,7 +139,7 @@ pnpm test:e2e
 ```
 
 
-Subsequent test coverage should include account registration and duplicate email rejection, login and session expiry, cross-project access denial, invalid assignments, issue creation and filtering, concurrency conflicts, board rollback and production route refreshes. Integration tests must use an isolated test database and never delete application data.
+Release verification should cover account registration and duplicate email rejection, login and session expiry, cross-project access denial, invalid assignments, issue creation and filtering, concurrency conflicts, board rollback and production route refreshes. Integration tests must use an isolated test database and never delete application data.
 
 ## Production deployment
 
@@ -153,15 +151,15 @@ The current vercel.json configures Vercel Services to serve the Vite frontend an
 
 Reuse MongoDB connections across warm function invocations. Do not depend on local filesystem persistence, persistent background processes or in-memory session state.
 
-A public deployment URL will be added after successful deployment and smoke testing.
+A public deployment URL will be added after successful deployment and smoke testing. See the [release checklist](docs/release-evidence.md) before publishing.
 
 ## Code0 development evidence
 
-[Activity A](docs/code0-usage.md) covers session verification and logout invalidation in merged PR #1. The original prompt remains unconfirmed. B (permissions, 3.2) and C (pagination, 3.3) are pending.
+[Activity A](docs/code0-usage.md) covers session verification and logout invalidation in merged PR #1. The original prompt remains unconfirmed. B and C were implemented independently under an authorized override, not by Code0. Two additional genuine Code0 activities are required for the assessment.
 
 ## Screenshots and demonstration
 
-Add screenshots of the actual running application after the relevant features are complete: landing page, project issue list, issue details, Kanban board and mobile layout. Add a public demo URL and walkthrough when available. Do not substitute design mockups for implementation evidence.
+Existing [registration](docs/images/register.png) and [status](docs/images/status.png) screenshots are available. Capture current screenshots of the actual running application: landing page, project issue list, issue details, Kanban board and mobile layout. Add a public demo URL and walkthrough when available. Do not substitute design mockups for implementation evidence.
 
 ## License
 
