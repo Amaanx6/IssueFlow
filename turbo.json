@@ -10,6 +10,15 @@
         "dist/**"
       ]
     },
+    "@issueflow/api#build": {
+      "passThroughEnv": [
+        "NODE_ENV",
+        "PORT",
+        "WEB_ORIGIN",
+        "MONGODB_URI",
+        "JWT_SECRET"
+      ]
+    },
     "lint": {
       "dependsOn": [
         "^lint"
