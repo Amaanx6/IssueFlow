@@ -59,7 +59,7 @@ export function Connectivity() {
               <span
                 className={cn(
                   "ml-auto flex items-center gap-2 text-muted-foreground",
-                  error ? "text-destructive" : !busy && "text-emerald-800",
+                  error ? "text-destructive" : !busy && "text-emerald-400",
                 )}
               >
                 <span className="size-2 rounded-full bg-current" />

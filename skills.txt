@@ -9,3 +9,7 @@ charles-unslop by Charles Liu adapts Damir Sokolovsky's https://github.com/heyda
 .agents/skills/charles-ux-animation/SKILL.md  Interaction feedback, timing and reduced motion
 .agents/skills/charles-color-analysis/SKILL.md  Measure palette contrast and visual hierarchy
 .agents/skills/charles-unreasonable-craft/SKILL.md  Explore distinctive product-specific details for high-priority screens
+
+Transitions.dev by Jakub Antalik, https://github.com/Jakubantalik/transitions.dev at cb28b017e304859116f47d4758e429fe27b69ba7. See LICENSE.txt in each directory.
+.agents/skills/transitions-dev/SKILL.md  Free interaction recipes
+.agents/skills/transitions-polish/SKILL.md  Timing and easing review

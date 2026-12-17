@@ -1,16 +1,37 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 :root {
-  --background: #fff;
-  --foreground: #171a21;
-  --primary: #4338ca;
-  --primary-foreground: white;
-  --muted: #f7f8fa;
-  --muted-foreground: #475467;
-  --border: #e4e7ec;
-  --destructive: #b42318;
-  --radius: 0.5rem;
+  color-scheme: dark;
+  --background: #09090b;
+  --sidebar: #0e0e11;
+  --muted: #121215;
+  --raised: #18181b;
+  --interactive: #202024;
+  --foreground: #fafafa;
+  --muted-foreground: #a1a1aa;
+  --subtle: #8b8b95;
+  --border: #27272a;
+  --strong: #3f3f46;
+  --primary: #b6f36b;
+  --primary-foreground: var(--background);
+  --selection: #1a2214;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --destructive: #f87171;
+  --radius: 8px;
+  --panel: 16px;
+  --shadow: 0 24px 48px #0005;
+  --display: 600 clamp(40px, 11.3vw, 44px)/1.09 var(--font-sans);
+  --heading: 600 30px/34px var(--font-sans);
+  --gutter: 16px;
+  --quick: 150ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  scroll-padding-top: 76px;
 }
-@theme inline {
+@theme static {
+  --font-sans: "Geist Variable", sans-serif;
+  --font-mono: "Geist Mono Variable", monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
@@ -21,33 +42,66 @@
   --color-destructive: var(--destructive);
   --color-ring: var(--primary);
 }
+@media (min-width: 768px) {
+  :root {
+    --display: 600 76px/80px var(--font-sans);
+    --heading: 600 44px/48px var(--font-sans);
+    --gutter: 24px;
+  }
+}
 body {
+  background: var(--background);
   color: var(--foreground);
-  font:
-    14px/20px system-ui,
-    sans-serif;
+  font: 14px/20px var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 * {
   border-color: var(--border);
 }
 :focus-visible {
   outline: 2px solid var(--primary);
-  outline-offset: 4px;
+  outline-offset: 2px;
 }
-.mark {
-  @apply relative size-6 before:absolute before:size-[17px] before:border-2 before:border-primary before:rounded after:absolute after:bottom-0 after:right-0 after:size-[17px] after:border-2 after:border-primary after:rounded;
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 17px/24px var(--font-sans);
+  letter-spacing: -0.02em;
+  color: var(--foreground);
 }
 h1 {
-  @apply text-[22px] leading-7 font-semibold tracking-tight;
+  @apply text-3xl font-semibold tracking-tight;
 }
 .entry {
-  @apply w-full h-11 rounded-lg border border-[#858d9d] pl-3 text-base sm:text-sm aria-invalid:border-destructive focus:border-primary;
+  @apply w-full h-11 rounded-lg border bg-muted pl-3 text-base sm:text-sm aria-invalid:border-destructive focus:border-primary;
+  border-color: var(--strong);
 }
-button {
+.entry:focus {
+  outline: 3px solid #b6f36b24;
+  outline-offset: 0;
+}
+button,
+select {
   @apply cursor-pointer disabled:cursor-wait;
 }
+.primary,
+.secondary {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 font-medium disabled:opacity-75;
+}
 .primary {
-  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary text-white px-4 font-medium hover:bg-indigo-800 disabled:opacity-75;
+  background: var(--primary);
+  color: var(--background);
+}
+.primary:hover {
+  background: #c7fa85;
+}
+.secondary {
+  background: var(--raised);
+  border: 1px solid var(--border);
+}
+.secondary:hover {
+  border-color: var(--strong);
 }
 .action {
   @apply inline-flex items-center min-h-11 text-primary font-medium hover:underline underline-offset-4;
@@ -56,12 +110,19 @@ button {
   @apply text-destructive mt-1.5 text-sm;
 }
 @media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
   button,
   a,
-  input {
-    transition:
-      color 140ms ease-out,
-      background-color 140ms ease-out,
-      border-color 140ms ease-out;
+  input,
+  select {
+    transition-property: color, background-color, border-color, scale;
+    transition-duration: var(--quick);
+    transition-timing-function: var(--ease-out);
+  }
+  .primary:active,
+  .secondary:active {
+    scale: 0.98;
   }
 }
