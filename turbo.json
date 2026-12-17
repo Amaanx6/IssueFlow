@@ -11,6 +11,12 @@
       ]
     },
     "@issueflow/api#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**"
+      ],
       "passThroughEnv": [
         "NODE_ENV",
         "PORT",
