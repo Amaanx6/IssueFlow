@@ -5,6 +5,7 @@ import { createAuthMiddleware } from "../middleware/auth.js";
 import { projectRoutes } from "./projects/routes.js";
 import { issueRoutes } from "./issues/routes.js";
 import { collaborationRoutes } from "./collaboration/routes.js";
+import { dashboardRoutes } from "./dashboard/routes.js";
 export function featureRoutes(
   config: AuthConfig,
   ping: () => Promise<boolean>,
@@ -24,5 +25,6 @@ export function featureRoutes(
   router.use("/projects", projectRoutes(ctx, config.secret, config.prefix));
   router.use(issueRoutes(ctx));
   router.use(collaborationRoutes(ctx));
+  router.use(dashboardRoutes(ctx));
   return router;
 }

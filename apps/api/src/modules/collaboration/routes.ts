@@ -29,10 +29,12 @@ export async function activityPage(
   q: { page: number; pageSize: number },
   projectId?: Types.ObjectId,
   issueId?: Types.ObjectId,
+  onlyIssues = false,
 ) {
   const stages: PipelineStage[] = [
     await visibleEvents(ctx, actor, projectId, issueId),
     ...visibleParents(ctx),
+    ...(onlyIssues ? [{ $match: { issueId: { $ne: null } } }] : []),
   ];
   const [result] = await ctx.activities.aggregate([
     ...stages,

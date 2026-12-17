@@ -123,6 +123,7 @@ export const activity = z.strictObject({
   createdAt: time,
 });
 export const dashboard = z.strictObject({
+  unreadCount: count.default(0),
   counts: z.strictObject({
     open: count,
     inProgress: count,
