@@ -26,11 +26,12 @@ import {
   type Activity,
   type IssueDetail,
   type IssueSummary,
-  type Label,
 } from "@issueflow/shared";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { IssueGitHubPanel } from "@/features/github/GitHubPanels";
 import { http } from "@/lib/http";
+
+type LabelItem = typeof label._type;
 
 type PageMetaInfo = {
   page: number;
@@ -822,12 +823,6 @@ function IssueEditorBody({
   );
 }
 
-type Mode =
-  | "project-issues"
-  | "project-activity"
-  | "my-issues"
-  | "issue-detail"
-  | "notifications";
 
 interface IssuesWorkspaceProps {
   user: Account;
@@ -1258,7 +1253,7 @@ export function IssuesWorkspace({
                 Labels
               </span>
               <div className="flex flex-wrap gap-2">
-                {(labelsQuery.data ?? []).map((l: Label) => {
+                {(labelsQuery.data ?? []).map((l: LabelItem) => {
                   const checked = newLabelIds.includes(l.id);
                   return (
                     <button
