@@ -1,0 +1,11 @@
+IssueFlow local design skills
+Source https://github.com/LemonFace0309/charles-skills/tree/6e49ac2c81d8a661db6e6f3c7c40c45850c0f11a/skills/design
+Unmodified directories by Charles Liu. MIT license in .agents/skills/LICENSE except charles-unslop.
+charles-unslop by Charles Liu adapts Damir Sokolovsky's https://github.com/heydamir/unslop under https://creativecommons.org/licenses/by/4.0/ (see its README.md).
+
+.agents/skills/charles-design-principles/SKILL.md  Layout, type, spacing and state inventory
+.agents/skills/charles-unslop/SKILL.md  Remove generic templates and redundant copy
+.agents/skills/charles-polish/SKILL.md  Final review of focus, hit targets, stability and motion
+.agents/skills/charles-ux-animation/SKILL.md  Interaction feedback, timing and reduced motion
+.agents/skills/charles-color-analysis/SKILL.md  Measure palette contrast and visual hierarchy
+.agents/skills/charles-unreasonable-craft/SKILL.md  Explore distinctive product-specific details for high-priority screens

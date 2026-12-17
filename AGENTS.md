@@ -42,3 +42,7 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 - Follow section 10. Pause the reserved task for Code0 A before finishing session verification, B before implementing project access, C after the base project issue query and before filters or pagination. D and E are optional genuine activities only.
 - Provide actual paths, sanitized prompt, expected change and verification command. Await real output or revised instructions. Review the diff, independently verify and record genuine evidence in docs/code0-usage.md. Never invent sessions, test results, screenshots or completed work.
 - Finish each phase with the section 12 report covering status, delivered paths, verification, manual review, Code0, remaining work and the explicit stop. Wait for authorization.
+
+## Local design skills
+
+Read skills.txt and the applicable .agents/skills/<name>/SKILL.md files before UI work. Apply the Charles workflow in SKILLS.md. Keep upstream resources, license and credits intact. Their bundled script lockfiles belong only to the vendored tools. Never install them as workspace packages. Product requirements, accessibility, phase gates and privacy take precedence.
