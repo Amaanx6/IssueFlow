@@ -50,7 +50,7 @@ const input=parse(z.strictObject({state:z.string().length(64),code:z.string().mi
 const state=await ctx.githubStates.findOneAndDelete({digest:digest(input.state),actorId:req.user!.id,expiresAt:{$gt:new Date()}});
 if(!state)throw new HttpError(400,"VALIDATION_ERROR","Authorization expired or does not match this account.");
 await access(ctx,String(state.projectId),req.user!.id,{owner:true,write:true});
-if(input.error||!input.code){res.redirect(303,`/projects/${String(state.projectId)}/members?github=denied`);return;}
+if(input.error||!input.code){res.redirect(303,`/projects/${String(state.projectId)}/integrations?github=denied`);return;}
 const tokens=await config!.provider.exchange(input.code),viewer=await config!.provider.viewer(tokens.access_token);
 const existing=await ctx.githubGrants.findOne({githubId:String(viewer.id)});
 if(existing&&String(existing.actorId)!==req.user!.id)throw new HttpError(409,"VERSION_CONFLICT","GitHub account is already linked to another account.");
@@ -59,7 +59,7 @@ if(grant.githubId&&grant.githubId!==String(viewer.id)&&await ctx.githubConnectio
 grant.set({githubId:String(viewer.id),login:viewer.login,token:seal(tokens.access_token,config!.encryptionKey),refreshToken:tokens.refresh_token?seal(tokens.refresh_token,config!.encryptionKey):undefined,expiresAt:tokens.expires_in?new Date(Date.now()+tokens.expires_in*1000):undefined});
 await grant.save();
 res.set("Cache-Control","no-store");
-res.redirect(303,`/projects/${String(state.projectId)}/members?github=authorized`);
+res.redirect(303,`/projects/${String(state.projectId)}/integrations?github=authorized`);
 });
 router.get("/github/repositories",async(req,res)=>{
 const input=parse(pagination.pick({page:true}).extend({projectId:objectId,installationId:providerId}),req.query);

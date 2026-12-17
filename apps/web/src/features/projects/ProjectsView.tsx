@@ -153,7 +153,7 @@ function ProjectSettingsForm({
 
 interface ProjectsViewProps {
   user: Account;
-  mode: "directory" | "members";
+  mode: "directory" | "members" | "integrations";
   signingOut: boolean;
   logoutFailed: boolean;
   onSignOut: () => void;
@@ -211,7 +211,7 @@ export function ProjectsView({
       const res = await http.get(`/projects/${projectId}`, { signal });
       return projectDetail.parse(res.data.data);
     },
-    enabled: mode === "members" && Boolean(projectId),
+    enabled: mode !== "directory" && Boolean(projectId),
   });
 
   const createMutation = useMutation({
@@ -449,14 +449,14 @@ export function ProjectsView({
     </div>
   );
 
-  if (mode === "members") {
+  if (mode !== "directory") {
     const project = detailQuery.data;
     const isOwner = project?.viewerRole === "owner";
 
     return (
       <WorkspaceShell
         user={user}
-        title={project ? `${project.name} · Members` : "Project members"}
+        title={project ? `${project.name} · ${mode === "integrations" ? "Integrations" : "Members"}` : "Project members"}
         signingOut={signingOut}
         logoutFailed={logoutFailed}
         onSignOut={onSignOut}
@@ -515,6 +515,8 @@ export function ProjectsView({
               </div>
             </section>
 
+            <nav className="flex gap-4 text-sm"><Link to={`/projects/${projectId}/members`}>Members & settings</Link><Link to={`/projects/${projectId}/integrations`}>Integrations</Link></nav>
+            {mode === "integrations" ? <ProjectGitHubSection key={project.id} projectId={project.id} projectVersion={project.version} isOwner={isOwner} userId={user.id} /> : <>
             <section className="rounded-xl border bg-[var(--muted)] p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">
@@ -583,14 +585,6 @@ export function ProjectsView({
             </section>
 
             {isOwner && projectId && (
-              <ProjectGitHubSection
-                projectId={projectId}
-                projectVersion={project.version}
-                isOwner={isOwner}
-              />
-            )}
-
-            {isOwner && projectId && (
               <ProjectSettingsForm
                 key={`${project.id}-${project.version}`}
                 project={project}
@@ -598,6 +592,7 @@ export function ProjectsView({
                 userId={user.id}
               />
             )}
+            </>}
           </div>
         )}
       </WorkspaceShell>

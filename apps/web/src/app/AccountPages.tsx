@@ -30,6 +30,7 @@ function ProtectedRoute({
     | "overview"
     | "projects"
     | "project-members"
+    | "project-integrations"
     | "project-issues"
     | "project-board"
     | "project-activity"
@@ -83,11 +84,11 @@ function ProtectedRoute({
     );
   }
 
-  if (view === "projects" || view === "project-members") {
+  if (view === "projects" || view === "project-members" || view === "project-integrations") {
     return (
       <ProjectsView
         user={query.data}
-        mode={view === "project-members" ? "members" : "directory"}
+        mode={view === "project-integrations" ? "integrations" : view === "project-members" ? "members" : "directory"}
         signingOut={logout === "pending"}
         logoutFailed={logout === "failed"}
         onSignOut={signOut}
@@ -133,7 +134,7 @@ export default function AccountPages() {
     pathname === "/projects" ||
     pathname === "/my-issues" ||
     pathname === "/notifications" ||
-    /^\/projects\/[^/]+\/(members|issues|board|activity)$/.test(pathname) ||
+    /^\/projects\/[^/]+\/(members|integrations|issues|board|activity)$/.test(pathname) ||
     /^\/issues\/[^/]+$/.test(pathname);
 
   if (isWorkspace) {
@@ -151,6 +152,7 @@ export default function AccountPages() {
           path="/projects/:projectId/members"
           element={<ProtectedRoute view="project-members" />}
         />
+        <Route path="/projects/:projectId/integrations" element={<ProtectedRoute view="project-integrations" />} />
         <Route
           path="/projects/:projectId/issues"
           element={<ProtectedRoute view="project-issues" />}
