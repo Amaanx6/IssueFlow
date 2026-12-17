@@ -1,4 +1,4 @@
-/* global document, innerWidth */
+/* global document, innerWidth, matchMedia */
 import process from "node:process";
 import console from "node:console";
 import { URL } from "node:url";
@@ -34,6 +34,9 @@ try {
   const widths = [1440, 1280, 768, 390, 360];
   const size = (width) =>
     page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+  const missingApiRoute = await page.request.get(origin + "/api/not-a-route");
+  expect(missingApiRoute.status()).toBe(404);
+  expect((await missingApiRoute.json()).error.code).toBe("NOT_FOUND");
   for (const width of widths) {
     await size(width);
     await page.goto("/");
@@ -55,20 +58,49 @@ try {
       await click("Navigation");
       await page.keyboard.press("Escape");
       await expect(role("button", "Navigation")).toBeFocused();
-    }
-    if (width === 1440) {
-      await page.mouse.move(245, 300);
-      await shot("dots");
-      await page.mouse.move(720, 40);
+      const filters = page.locator(".workspace");
+      await filters.getByRole("button", { name: "More filters" }).click();
+      await expect(
+        filters.getByRole("button", { name: "Fewer filters" }),
+      ).toHaveAttribute("aria-expanded", "true");
+      if (width === 390) await shot("filters-390");
+      await filters
+        .getByRole("combobox", { name: "Filter by priority" })
+        .selectOption("Urgent");
+      await expect(filters.locator(".issue")).toHaveCount(1);
+      await filters
+        .getByRole("combobox", { name: "Filter by assignee" })
+        .selectOption("Ravi");
+      await expect(filters.locator(".issue")).toHaveCount(0);
+      await filters
+        .getByRole("combobox", { name: "Filter by assignee" })
+        .selectOption("");
+      await filters
+        .getByRole("combobox", { name: "Filter by priority" })
+        .selectOption("");
+      await filters.getByRole("button", { name: "Fewer filters" }).click();
     }
     await page.locator(".workspace .issue").first().click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: /Status/i })
-      .click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toHaveAttribute("aria-modal", "true");
+    const statusButton = dialog.getByRole("button", { name: /Status/i });
+    await expect(statusButton).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(
+      dialog.getByRole("button", { name: "Close details" }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(statusButton).toBeFocused();
+    await statusButton.click();
+    await page.keyboard.press("Escape");
+    await expect(statusButton).toBeFocused();
+    await expect(
+      dialog.getByRole("button", { name: "Done", exact: true }),
+    ).not.toBeVisible();
+    await statusButton.click();
     if (width === 1440 || width === 390) await shot("drawer-" + width);
     await click("Done");
-    await expect(page.getByRole("dialog")).toContainText("to Done");
+    await expect(dialog).toContainText("to Done");
     await page.keyboard.press("Escape");
     await expect(page.locator(".workspace .issue").first()).toBeFocused();
     await page
@@ -91,6 +123,20 @@ try {
       await shot(path + "-" + width);
     }
   }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  expect(
+    await page.evaluate(() =>
+      matchMedia("(prefers-reduced-motion: reduce)").matches,
+    ),
+  ).toBe(true);
+  const firstIssue = page.locator(".workspace .issue").first();
+  await firstIssue.click();
+  const reducedMotionDialog = page.getByRole("dialog");
+  await expect(reducedMotionDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(firstIssue).toBeFocused();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const email = "preview@example.org",
     password = randomUUID();
   const fill = async (signup = false, pw = password) => {
@@ -145,7 +191,9 @@ try {
   await url("/dashboard");
   await expect(page.getByText(email)).toBeVisible();
   expect(errors).toEqual([]);
-  console.log("Five responsive widths, demo, auth and recovery passed");
+  console.log(
+    "Five responsive widths, reduced motion, demo, auth and recovery passed",
+  );
 } finally {
   await browser.close();
 }

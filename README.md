@@ -19,7 +19,8 @@ The foundation phase has been completed according to the latest development repo
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Monorepo, API, frontend and MongoDB foundation | Complete (reported) |
-| 2 | Account lifecycle and authentication | Pending verification |
+| 2 | Account lifecycle and authentication | Complete (integration and browser checks passed) |
+| 2.5 | Landing page and authentication UI | Complete (responsive browser and session regression checks passed) |
 | 3 | Projects and membership | Planned |
 | 4 | Issue management and activity | Planned |
 | 5 | Kanban, dashboard and UI refinement | Planned |
@@ -50,7 +51,7 @@ The foundation phase has been completed according to the latest development repo
 | Database | MongoDB Atlas, Mongoose |
 | Authentication | JWT, HttpOnly cookies, bcryptjs |
 | Tooling | Turborepo, pnpm workspaces |
-| Testing | Vitest, Supertest; browser workflow tests planned |
+| Testing | Vitest, Supertest, Playwright browser workflows |
 | Deployment target | Vercel |
 
 ## Architecture

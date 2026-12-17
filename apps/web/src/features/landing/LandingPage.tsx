@@ -5,7 +5,6 @@ import { ArrowUp, Menu, X } from "lucide-react";
 import { Brand } from "@/components/Brand";
 import { useSession } from "@/features/auth/session";
 import { fast, reveal } from "@/lib/motion";
-import { InteractiveDotGrid } from "./InteractiveDotGrid";
 import { Preview } from "./Preview";
 import { Walkthrough } from "./Walkthrough";
 import "./landing.css";
@@ -95,7 +94,6 @@ export function LandingPage() {
       </header>
       <main>
         <section className="hero">
-          <InteractiveDotGrid />
           <motion.h1 {...reveal}>
             Less tracking.
             <br />

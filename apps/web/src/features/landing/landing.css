@@ -9,6 +9,7 @@
   z-index: 10;
   background: var(--background);
   border-bottom: 1px solid var(--border);
+  color: var(--foreground);
 }
 .mast,
 .section-head,
@@ -60,39 +61,28 @@
 }
 .hero {
   position: relative;
-  isolation: isolate;
-  text-align: center;
-  padding: 96px 16px 80px;
-}
-.dots {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: -1;
-  pointer-events: none;
-  mask-image:
-    radial-gradient(ellipse 38% 55%, #0002, black),
-    linear-gradient(black 74%, transparent);
-  mask-composite: intersect;
+  max-width: 1240px;
+  margin: auto;
+  padding: 48px var(--gutter) 32px;
 }
 .hero h1 {
   font: var(--display);
-  letter-spacing: -0.033em;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
 }
 .hero h1 span {
-  opacity: 0.8;
+  color: var(--muted-foreground);
 }
 .hero p {
   max-width: 560px;
-  margin: 24px auto 32px;
+  margin: 12px 0 20px;
   color: var(--muted-foreground);
-  font-size: 18px;
-  line-height: 28px;
+  font-size: 16px;
+  line-height: 24px;
   text-wrap: pretty;
 }
 .actions {
-  justify-content: center;
+  justify-content: flex-start;
   flex-wrap: wrap;
 }
 .wrap.sample {
@@ -265,6 +255,16 @@
   height: 36px;
   min-width: 0;
 }
+.filters {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.filters-extra {
+  display: contents;
+}
+.mobile-filter-toggle {
+  display: none;
+}
 .filters input {
   width: 160px;
   min-width: 0;
@@ -369,6 +369,7 @@
   box-shadow: var(--shadow);
   border-left: 1px solid var(--strong);
   overflow: auto;
+  overscroll-behavior: contain;
 }
 .drawer h3,
 .example h3,
@@ -477,12 +478,7 @@
 }
 @media (max-width: 767px) {
   .hero {
-    padding-block: 80px 64px;
-  }
-  .hero p {
-    font-size: 16px;
-    line-height: 24px;
-    max-width: 400px;
+    padding-block: 36px 24px;
   }
   .actions a {
     padding-inline: 12px;
@@ -554,8 +550,29 @@
     grid-column: 4;
     grid-row: 2;
   }
-  .filters .extra {
+  .filters-extra {
     display: none;
+    width: 100%;
+  }
+  .filters-extra[data-expanded="true"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .filters-extra select {
+    width: 100%;
+  }
+  .mobile-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding-inline: 10px;
+    border: 1px solid var(--strong);
+    border-radius: 6px;
+    background: var(--raised);
+    color: var(--foreground);
+    white-space: nowrap;
   }
   .issue > code:last-child {
     grid-column: 5;
@@ -584,8 +601,10 @@
   }
   .drawer {
     position: fixed;
-    top: 64px;
+    inset: 0;
+    width: 100%;
     z-index: 11;
+    border-left: 0;
   }
   .steps strong {
     font-size: 17px;

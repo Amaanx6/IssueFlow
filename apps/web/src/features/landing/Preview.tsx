@@ -1,4 +1,4 @@
-import { useRef, useState, useId } from "react";
+import { useEffect, useRef, useState, useId } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Circle,
@@ -122,15 +122,26 @@ function Drawer({
 }) {
   const [menu, setMenu] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const first = dialog.current?.querySelector<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    (first ?? dialog.current)?.focus();
+  }, []);
   function dismiss() {
     setMenu(false);
     toggle.current?.focus();
   }
   return (
     <motion.div
+      ref={dialog}
       role="dialog"
-      aria-label={issue.id}
+      aria-modal="true"
+      aria-labelledby={titleId}
       className="drawer"
+      tabIndex={-1}
       initial={{ x: "100%" }}
       animate={{ x: 0 }}
       exit={{ x: "100%", transition: { duration: 0.2 } }}
@@ -139,6 +150,26 @@ function Drawer({
         if (e.key === "Escape") {
           if (menu) dismiss();
           else close();
+          return;
+        }
+        if (e.key === "Tab") {
+          const focusable = dialog.current?.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          );
+          if (!focusable?.length) {
+            e.preventDefault();
+            dialog.current?.focus();
+            return;
+          }
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last?.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first?.focus();
+          }
         }
       }}
     >
@@ -188,7 +219,7 @@ function Drawer({
           <X size={18} />
         </button>
       </div>
-      <h3>{issue.title}</h3>
+      <h3 id={titleId}>{issue.title}</h3>
       <p>{issue.description}</p>
       <dl>
         {Object.entries({
@@ -232,6 +263,8 @@ export function Preview({
   const [status, limit] = useState("");
   const [priority, setPriority] = useState("");
   const [person, setPerson] = useState("");
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const extraFiltersId = useId();
   const [mine, personal] = useState(false);
   const trigger = useRef<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -239,14 +272,11 @@ export function Preview({
   function open(i: Issue) {
     trigger.current = document.activeElement as HTMLElement;
     select(i.id);
-    requestAnimationFrame(() =>
-      panel.current
-        ?.querySelector<HTMLButtonElement>(".drawer button")
-        ?.focus(),
-    );
   }
   function close() {
     select("");
+  }
+  function restoreFocus() {
     requestAnimationFrame(() => {
       const el = trigger.current;
       if (el?.isConnected) el.focus();
@@ -371,28 +401,40 @@ export function Preview({
                       <option key={s}>{s}</option>
                     ))}
                   </select>
-                  <select
-                    className="extra"
-                    aria-label="Filter by priority"
-                    value={priority}
-                    onChange={(e) => setPriority(e.target.value)}
+                  <button
+                    className="mobile-filter-toggle"
+                    aria-expanded={filtersExpanded}
+                    aria-controls={extraFiltersId}
+                    onClick={() => setFiltersExpanded((expanded) => !expanded)}
                   >
-                    <option value="">All priorities</option>
-                    {["Urgent", "High", "Medium", "Low"].map((p) => (
-                      <option key={p}>{p}</option>
-                    ))}
-                  </select>
-                  <select
-                    className="extra"
-                    aria-label="Filter by assignee"
-                    value={person}
-                    onChange={(e) => setPerson(e.target.value)}
+                    {filtersExpanded ? "Fewer filters" : "More filters"}
+                  </button>
+                  <div
+                    className="filters-extra"
+                    id={extraFiltersId}
+                    data-expanded={filtersExpanded}
                   >
-                    <option value="">All assignees</option>
-                    {["Sara", "Amaan", "Ravi"].map((p) => (
-                      <option key={p}>{p}</option>
-                    ))}
-                  </select>
+                    <select
+                      aria-label="Filter by priority"
+                      value={priority}
+                      onChange={(e) => setPriority(e.target.value)}
+                    >
+                      <option value="">All priorities</option>
+                      {["Urgent", "High", "Medium", "Low"].map((p) => (
+                        <option key={p}>{p}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Filter by assignee"
+                      value={person}
+                      onChange={(e) => setPerson(e.target.value)}
+                    >
+                      <option value="">All assignees</option>
+                      {["Sara", "Amaan", "Ravi"].map((p) => (
+                        <option key={p}>{p}</option>
+                      ))}
+                    </select>
+                  </div>
                   <code>
                     {rows.length} {rows.length === 1 ? "issue" : "issues"}
                   </code>
@@ -452,7 +494,7 @@ export function Preview({
             )}
           </motion.div>
         </div>
-        <AnimatePresence>
+        <AnimatePresence onExitComplete={restoreFocus}>
           {issue && (
             <Drawer
               issue={issue}
