@@ -1,3 +1,5 @@
+import { motion } from "motion/react";
+import { reveal } from "@/lib/motion";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
@@ -8,7 +10,7 @@ import {
   type Account,
 } from "@issueflow/shared";
 import { isAxiosError } from "axios";
-import { Eye, EyeOff, ArrowRight } from "lucide-react";
+import { Eye, EyeOff, ArrowRight, LoaderCircle } from "lucide-react";
 import { http } from "@/lib/http";
 
 type Values = {
@@ -19,7 +21,7 @@ type Values = {
 };
 type Field = keyof Values;
 const labels = {
-  name: "Name",
+  name: "Full name",
   email: "Email address",
   password: "Password",
   confirm: "Confirm password",
@@ -43,7 +45,7 @@ export function AuthForm({
   const fields: Field[] = signup
     ? ["name", "email", "password", "confirm"]
     : ["email", "password"];
-  const title = signup ? "Create your account" : "Sign in to IssueFlow";
+  const title = signup ? "Create your account" : "Welcome back";
 
   const submit = handleSubmit(async (values) => {
     const { name, email, password, confirm } = values;
@@ -161,7 +163,13 @@ export function AuthForm({
                       setVisible((v) => ({ ...v, [field]: !v[field] }))
                     }
                   >
-                    {visible[field] ? <EyeOff size={18} /> : <Eye size={18} />}
+                    <motion.span {...reveal} key={String(visible[field])}>
+                      {visible[field] ? (
+                        <EyeOff size={18} />
+                      ) : (
+                        <Eye size={18} />
+                      )}
+                    </motion.span>
                   </button>
                 )}
               </div>
@@ -194,7 +202,13 @@ export function AuthForm({
             : signup
               ? "Create account"
               : "Sign in"}
-          <ArrowRight size={16} aria-hidden />
+          <motion.span {...reveal} key={String(isSubmitting)}>
+            {isSubmitting ? (
+              <LoaderCircle size={16} className="motion-safe:animate-spin" />
+            ) : (
+              <ArrowRight size={16} />
+            )}
+          </motion.span>
         </button>
       </form>
       <p className="mt-5 text-center text-muted-foreground">

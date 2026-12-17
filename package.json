@@ -13,6 +13,7 @@
     "dev": "turbo run dev",
     "format": "prettier --write \"apps/**/*.{ts,tsx,css}\" \"packages/*/src/**/*.ts\"",
     "start": "node apps/api/dist/server.js",
+    "test:e2e": "pnpm build && pnpm --dir apps/api exec tsx test/browser.ts",
     "test:integration": "turbo run test:integration"
   },
   "devDependencies": {
