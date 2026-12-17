@@ -162,6 +162,23 @@ beforeAll(async () => {
   }).save();
 });
 
+it("accepts a GitHub OAuth callback without a session cookie and rejects replay", async () => {
+  const project = (await request(app).post("/api/projects")
+    .set({ Cookie: ownerCookie, Origin: "http://localhost:5173", "X-IssueFlow-Request": "1" })
+    .send({ name: "OAuth Callback", key: "OAUTH" }).expect(201)).body.data;
+  const start = await request(app).post("/api/github/connect")
+    .set({ Cookie: ownerCookie, Origin: "http://localhost:5173", "X-IssueFlow-Request": "1" })
+    .send({ projectId: project.id }).expect(200);
+  const state = new URL(start.body.data.authorizationUrl).searchParams.get("state")!;
+  const callback = () => request(app).get("/api/github/callback")
+    .query({ code: "test-code", state, iss: "https://github.com/login/oauth" });
+  const result = await callback().expect(303);
+  expect(result.headers.location).toBe(`/projects/${project.id}/integrations?github=authorized`);
+  await callback().expect(400);
+  await request(app).get("/api/github/status").query({ projectId: project.id }).expect(401);
+  await request(app).get("/api/github/callback").query({ state: "0".repeat(64), iss: "https://example.org" }).expect(400);
+});
+
 it("rejects invalid webhook signatures, rejects bad worker auth, and deduplicates deliveries", async () => {
   const payload = JSON.stringify({
     action: "opened",

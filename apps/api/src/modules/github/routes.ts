@@ -50,7 +50,7 @@ res.set("Cache-Control","no-store");
 res.json({data:{authorizationUrl:config!.provider.authorize(state)}});
 });
 router.get("/github/callback",async(req,res)=>{
-const input=parse(z.strictObject({state:z.string().length(64),code:z.string().min(1).max(512).optional(),error:z.string().max(100).optional(),error_description:z.string().max(1000).optional(),error_uri:z.string().max(1000).optional(),installation_id:providerId.optional(),setup_action:z.string().optional()}),req.query);
+const input=parse(z.strictObject({state:z.string().regex(/^[a-f0-9]{64}$/),iss:z.literal("https://github.com/login/oauth").optional(),code:z.string().min(1).max(512).optional(),error:z.string().max(100).optional(),error_description:z.string().max(1000).optional(),error_uri:z.string().max(1000).optional(),installation_id:providerId.optional(),setup_action:z.string().optional()}),req.query);
 if(!(await ping().catch(()=>false)))throw new HttpError(503,"DB_UNAVAILABLE","Database unavailable.");
 const session=verifiedSession(req,secret);
 const state=await ctx.githubStates.findOneAndDelete({digest:digest(input.state),expiresAt:{$gt:new Date()},...(session?{actorId:session._id,sessionVersion:session.sessionVersion}:{})});

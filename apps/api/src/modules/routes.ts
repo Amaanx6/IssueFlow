@@ -14,6 +14,9 @@ export function featureRoutes(
   const ctx = context(config),
     router = Router();
   const authenticate = createAuthMiddleware(ctx.users, config.secret, ping);
+  const github = githubRoutes(ctx, config.github, config.secret, ping);
+  // OAuth redirects carry a one-time state, not an authenticated API request.
+  router.get("/github/callback", github);
   router.use((req, res, next) => {
     if (
       !/^\/(projects|issues|notifications|dashboard|search|github)(\/|$)/.test(
@@ -21,15 +24,12 @@ export function featureRoutes(
       )
     )
       return next("router");
-    if (req.method === "GET" && req.path === "/github/callback") {
-      return next();
-    }
     return authenticate(req, res, next);
   });
   router.use("/projects", projectRoutes(ctx, config.secret, config.prefix));
   router.use(issueRoutes(ctx,config.github));
   router.use(collaborationRoutes(ctx));
   router.use(dashboardRoutes(ctx));
-  router.use(githubRoutes(ctx,config.github,config.secret,ping));
+  router.use(github);
   return router;
 }
