@@ -1406,7 +1406,7 @@ export function IssuesWorkspace({
         logoutFailed={logoutFailed}
         onSignOut={onSignOut}
       >
-        <div className="rounded-xl border bg-[var(--muted)] p-5">
+        <div className="workspace-detail-page">
           {renderDetailPanel(true)}
         </div>
       </WorkspaceShell>
@@ -1467,14 +1467,14 @@ export function IssuesWorkspace({
                   className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
                 >
                   <div>
-                    <span className="font-medium text-foreground">{n.type}</span>
+                    <span className="font-medium text-foreground">{n.type.replace(/_/g, " ")}</span>
                     {!n.readAt && (
                       <span className="ml-2 rounded bg-[var(--selection)] px-1.5 py-0.5 text-xs text-primary">
                         Unread
                       </span>
                     )}
                     <p className="mt-0.5 font-mono text-xs text-muted-foreground">
-                      {n.createdAt.slice(0, 10)}
+                      {new Date(n.createdAt).toLocaleDateString()}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1586,6 +1586,7 @@ export function IssuesWorkspace({
   }
 
   const rows = issuesQuery.data?.data ?? [];
+  const groups = (["todo", "in_progress", "done"] as const).map(status => ({ status, items: rows.filter(item => item.status === status) })).filter(group => group.items.length > 0);
   const metaInfo = issuesQuery.data?.meta;
   const pageTitle =
     mode === "project-issues"
@@ -1642,7 +1643,7 @@ export function IssuesWorkspace({
         <div className="min-w-0 flex-1 space-y-4">
           <section
             aria-label="Issue filters"
-            className="workspace-toolbar grid grid-cols-1 gap-2.5 sm:grid-cols-4"
+            className="workspace-toolbar workspace-filterbar"
           >
             <div>
               <label htmlFor="filter-q" className="sr-only">
@@ -1781,56 +1782,18 @@ export function IssuesWorkspace({
               )}
             </section>
           ) : (
-            <div className="workspace-list">
-              <div className="workspace-list-heading">Issues <span className="text-muted-foreground">{metaInfo?.total ?? rows.length}</span></div>
-              <ul className="divide-y">
-                {rows.map((item: IssueSummary) => (
-                  <li
-                    key={item.id}
-                    className="workspace-issue-row flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-[var(--raised)]"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <button
-                        type="button"
-                        onClick={() => closeDrawerSafely()}
-                        className="sr-only"
-                      >
-                        Close current issue
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (drawerDirty) setDiscardPrompt(true);
-                          else setDrawerIssueId(item.id);
-                        }}
-                        className="text-left hover:underline"
-                      >
-                        <span className="mr-2 font-mono text-xs text-muted-foreground">
-                          {item.key}
-                        </span>
-                        <span className="font-medium text-foreground">
-                          {item.title}
-                        </span>
-                      </button>
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        {item.project.name}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                      <span className="workspace-status" data-status={item.status}>{item.status === "done" ? <CircleCheck size={15} aria-hidden /> : item.status === "in_progress" ? <CircleDashed size={15} aria-hidden /> : <Circle size={15} aria-hidden />}{STATUS_LABEL[item.status] ?? item.status}</span>
-                      <span className="workspace-status" data-priority={item.priority}>
-                        <Signal size={15} aria-hidden />{PRIORITY_LABEL[item.priority] ?? item.priority}
-                      </span>
-                      <span>
-                        {item.assignee ? item.assignee.name : "Unassigned"}
-                      </span>
-                      <span className="font-mono">
-                        {item.dueDate ?? "No due date"}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+            <div className="workspace-issue-groups">
+              {groups.map(group => <section key={group.status} aria-label={STATUS_LABEL[group.status]}>
+                <div className="workspace-group-heading"><span className="workspace-status" data-status={group.status}>{group.status === "done" ? <CircleCheck size={15} /> : group.status === "in_progress" ? <CircleDashed size={15} /> : <Circle size={15} />}</span>{STATUS_LABEL[group.status]} <span className="text-muted-foreground">{group.items.length}</span></div>
+                <ul>{group.items.map(item => <li key={item.id} className="workspace-issue-line">
+                  <span className="workspace-status" data-priority={item.priority} title={PRIORITY_LABEL[item.priority]}><Signal size={15} aria-hidden /><span className="sr-only">{PRIORITY_LABEL[item.priority]}</span></span>
+                  <span className="workspace-issue-key">{item.key}</span>
+                  <button type="button" className="workspace-issue-title" onClick={() => { if (drawerDirty) setDiscardPrompt(true); else setDrawerIssueId(item.id); }}>{item.title}</button>
+                  <span className="workspace-issue-project">{item.project.name}</span>
+                  <span className="workspace-issue-date">{item.dueDate ? new Date(item.dueDate).toLocaleDateString(undefined, {month: "short", day: "numeric", timeZone: "UTC"}) : ""}</span>
+                  <span className="workspace-mini-avatar" title={item.assignee?.name ?? "Unassigned"} aria-label={item.assignee?.name ?? "Unassigned"}>{item.assignee?.name.slice(0, 1).toUpperCase() ?? "–"}</span>
+                </li>)}</ul>
+              </section>)}
             </div>
           )}
 
@@ -1869,7 +1832,7 @@ export function IssuesWorkspace({
         {drawerIssueId && (
           <aside
             aria-label="Issue details"
-            className="w-full shrink-0 rounded-xl border bg-[var(--muted)] p-5 lg:w-[520px]"
+            className="workspace-detail-pane w-full shrink-0 border-l p-5 lg:w-[460px]"
           >
             {renderDetailPanel(false)}
           </aside>

@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   Bell,
+  ChevronDown,
+  ChevronsUpDown,
   CheckSquare,
   FolderKanban,
   LayoutGrid,
@@ -42,6 +44,8 @@ export function WorkspaceShell({
 }: WorkspaceShellProps) {
   const { pathname } = useLocation();
   const [navOpen, setNavOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -98,6 +102,7 @@ export function WorkspaceShell({
       if (e.key === "Escape") {
         setNavOpen(false);
         setSearchOpen(false);
+        setAccountOpen(false);
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -114,13 +119,14 @@ export function WorkspaceShell({
   const railBody = (
     <div className="flex h-full flex-col justify-between bg-[var(--sidebar)] text-foreground">
       <div className="min-h-0 overflow-y-auto">
-        <div className="flex h-[60px] items-center justify-between border-b px-4">
+        <div className="workspace-brandbar">
           <Link
             to="/"
             onClick={() => setNavOpen(false)}
             className="inline-flex min-h-11 items-center"
           >
             <Brand />
+            <ChevronsUpDown size={13} aria-hidden className="ml-2 text-muted-foreground" />
           </Link>
           <button
             type="button"
@@ -179,7 +185,7 @@ export function WorkspaceShell({
               aria-hidden
               className={pathname === "/notifications" ? "text-primary" : ""}
             />
-            <span className="flex-1 text-left">Notifications</span>
+            <span className="flex-1 text-left">Inbox</span>
             {unreadCount > 0 && (
               <span className="rounded bg-[var(--interactive)] px-1.5 py-0.5 font-mono text-xs text-primary">
                 {unreadCount}
@@ -189,10 +195,8 @@ export function WorkspaceShell({
         </nav>
         {recentQuery.data && recentQuery.data.length > 0 && (
           <div className="border-t px-3 py-3">
-            <p className="mb-1.5 px-2 text-xs font-medium text-muted-foreground">
-              Recent projects
-            </p>
-            <ul className="space-y-0.5">
+            <button type="button" className="workspace-section-toggle" aria-expanded={projectsOpen} onClick={() => setProjectsOpen(v => !v)}>Your projects <ChevronDown size={14} className={projectsOpen ? "" : "-rotate-90"} /></button>
+            <ul hidden={!projectsOpen} className="space-y-0.5">
               {recentQuery.data.map((p: ProjectSummary) => {
                 const target = `/projects/${p.id}/issues`;
                 const active = pathname === target;
@@ -220,18 +224,18 @@ export function WorkspaceShell({
         )}
       </div>
       <div className="border-t p-3">
-        <div className="mb-2 flex items-center gap-2 px-2 py-1"><span aria-hidden className="workspace-avatar">{user.name.slice(0, 1).toUpperCase()}</span><div className="min-w-0">
+        <button type="button" aria-expanded={accountOpen} onClick={() => setAccountOpen(v => !v)} className="workspace-account-trigger"><span aria-hidden className="workspace-avatar">{user.name.slice(0, 1).toUpperCase()}</span><div className="min-w-0">
           <p className="truncate text-sm font-medium text-foreground">
             {user.name}
           </p>
           <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-        </div></div>
+        </div><ChevronsUpDown size={14} className="ml-auto shrink-0" /></button>
         {logoutFailed && (
           <p role="alert" className="feedback mb-2 px-2">
             Couldn&apos;t confirm sign-out. Please try again.
           </p>
         )}
-        <button
+        {(accountOpen || logoutFailed) && <button
           type="button"
           onClick={onSignOut}
           disabled={signingOut}
@@ -239,7 +243,7 @@ export function WorkspaceShell({
         >
           <LogOut size={16} aria-hidden />
           <span>{signingOut ? "Signing out..." : "Sign out of all devices"}</span>
-        </button>
+        </button>}
       </div>
     </div>
   );
@@ -375,7 +379,7 @@ export function WorkspaceShell({
       {searchDialog}
 
       <div className="workspace-main flex min-w-0 flex-1 flex-col overflow-y-auto">
-        <header className="flex h-[60px] shrink-0 items-center justify-between border-b bg-[var(--background)] px-4 md:px-6">
+        <header className="workspace-header">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -386,11 +390,11 @@ export function WorkspaceShell({
             >
               <Menu size={18} />
             </button>
-            <h1 className="truncate text-sm leading-6 font-semibold tracking-tight">
+            <h1 className="workspace-page-title">
               {title}
             </h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="workspace-header-actions">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
@@ -398,7 +402,7 @@ export function WorkspaceShell({
               className="secondary min-h-11 px-3 text-sm"
             >
               <Search size={15} aria-hidden />
-              <span className="hidden sm:inline">Search</span>
+              <span className="hidden sm:inline">Search</span><kbd className="hidden xl:inline">Ctrl K</kbd>
             </button>
             {headerActions}
           </div>

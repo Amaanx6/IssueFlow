@@ -445,7 +445,7 @@ export function BoardView({
           })}
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="workspace-board grid grid-cols-1 gap-3 md:grid-cols-3">
           {LANES.map((lane) => {
             const q = laneQueries[lane.key];
             const items = q.data?.data ?? [];
@@ -466,7 +466,7 @@ export function BoardView({
                   const found = findIssueById(id);
                   if (found) moveIssue(found, lane.key);
                 }}
-                className={`${hiddenOnMobile} min-h-[420px] flex-col rounded-lg bg-[var(--muted)] p-3`}
+                className={`${hiddenOnMobile} min-h-[420px] flex-col rounded-lg bg-[var(--muted)] p-2`}
               >
                 <div className="mb-3 flex items-center justify-between px-1">
                   <h2 className="text-sm font-semibold">{lane.label}</h2>

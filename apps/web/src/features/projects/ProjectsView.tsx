@@ -657,41 +657,20 @@ export function ProjectsView({
           </button>
         </section>
       ) : (
-        <div className="workspace-list">
-          <div className="workspace-list-heading">Projects <span className="text-muted-foreground">{projects.length}</span></div>
-          <ul className="divide-y">
-            {projects.map((p: ProjectSummary) => (
-              <li
-                key={p.id}
-                className="flex flex-wrap items-center justify-between gap-4 p-4 hover:bg-[var(--raised)]"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2.5">
-                    <FolderKanban size={18} aria-hidden className="text-primary" />
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {p.key}
-                    </span>
-                    <Link
-                      to={`/projects/${p.id}/issues`}
-                      className="truncate text-sm font-semibold text-foreground hover:underline"
-                    >
-                      {p.name}
-                    </Link>
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Owner: {p.owner.name} · Role: {p.viewerRole} · Members:{" "}
-                    {p.memberCount}
-                  </p>
-                </div>
-                <Link
-                  to={`/projects/${p.id}/issues`}
-                  className="secondary min-h-11 px-3.5 text-sm"
-                >
-                  Open issues
-                </Link>
-              </li>
-            ))}
-          </ul>
+        <div className="workspace-project-table-wrap">
+          <table className="workspace-project-table">
+            <thead><tr><th>Project</th><th>Identifier</th><th>Lead</th><th>Members</th><th>Your role</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>{projects.map((p: ProjectSummary) => (
+              <tr key={p.id}>
+                <td><Link className="workspace-project-name" to={`/projects/${p.id}/issues`}><span className="workspace-project-icon"><FolderKanban size={16} aria-hidden /></span>{p.name}</Link></td>
+                <td className="text-muted-foreground">{p.key}</td>
+                <td><span className="workspace-person"><span className="workspace-mini-avatar" aria-hidden>{p.owner.name.slice(0, 1).toUpperCase()}</span>{p.owner.name}</span></td>
+                <td>{p.memberCount}</td><td className="capitalize">{p.viewerRole}</td>
+                <td><Link to={`/projects/${p.id}/issues`} className="workspace-text-action">Open issues ›</Link></td>
+              </tr>
+            ))}</tbody>
+          </table>
+          <div className="workspace-table-footer">{projects.length} {projects.length === 1 ? "project" : "projects"}</div>
         </div>
       )}
     </WorkspaceShell>
