@@ -5,6 +5,10 @@ export function assertTestUri(
   if (
     !uri ||
     uri === application ||
+    (application &&
+      /^mongodb(?:\+srv)?:\/\/[^/?]+\/issueflow_test(?:\?|$)/i.test(
+        application,
+      )) ||
     !/^mongodb(?:\+srv)?:\/\/[^/?]+\/issueflow_test(?:\?[^#]*)?$/.test(uri)
   )
     throw Error(

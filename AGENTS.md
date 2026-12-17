@@ -16,14 +16,14 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 - Read PROJECT_REQUIREMENTS.md in full. It is the single source of truth. Read SKILLS.md before any UI, UX or browser interaction work. Preserve the managed block above.
 - Inspect Git status, staged changes, manifests, lockfile, scripts, tests and applicable instructions. Protect existing user edits. Reuse working setup. Keep this repository independent of other projects and archives.
 - Work only on the explicitly authorized phase or requested correction. Check the preceding exit criteria against actual behavior. State the goal, edits and blockers. A phase report, review, Git request or approval of completed work does not start the next phase.
-- Follow section 9 in order. Phase 1 covers workspace and connectivity, 2 accounts, 3 projects and access, 4 issues and activity, 5 board and overview, 6 release proof. Never silently cut scope, add future features, seed application data or present placeholders as working features.
+- Follow PRD v2.0 section 9 one approved subphase at a time. Preserve 1, 2 and 2.5. Deliver backend 3.1 through 3.7 before dashboard 4.1 through 4.6, then integration QA 5 and release 6. Leave apps/web and the protected welcome screen intact through backend acceptance. Require explicit sign-off before 4.1. Never silently cut scope, add future features, seed application data or present placeholders as working features.
 
 ## Small, reversible changes
 
 - Group one coherent change and its checks per commit. Keep the project runnable at each checkpoint. Avoid mixing unrelated refactors, formatting or another contributor's changes.
 - Review the diff and staged paths. Stage intended files explicitly. Exclude credentials, real environment files, cookies, logs, dependencies, generated outputs, archives and private notes. Track sanitized examples and the single pnpm lockfile.
 - Use the existing Git identity. Never alter identity to impersonate someone, add tool branding, generated signatures or assistant co-author trailers. Use a concise imperative commit subject and explain how and why in the body when helpful.
-- Under the user's standing Git instruction, push each verified checkpoint to its configured GitHub branch unless the user requests manual push or local work. Check the destination and verify the remote hash. Report the commit message, short hash, what changed, how it works, checks and push outcome. If blocked, preserve local commits and give the manual command.
+- Observe explicit local-only instructions, including the 3.1 no-push gate. Otherwise, under the user's standing Git instruction, push each verified checkpoint to its configured GitHub branch unless the user requests manual push or local work. Check the destination and verify the remote hash. Report the commit message, short hash, what changed, how it works, checks and push outcome. If blocked, preserve local commits and give the manual command.
 - Never force push, rewrite shared history, discard edits, deploy, create a public repository or send the submission without explicit authorization. Prefer a reviewed revert commit for rollback. A push does not authorize another phase.
 
 ## Architecture and data
@@ -39,7 +39,7 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 
 - Include success, failure and recovery tests with each change. Run relevant checks before pushing and all phase checks at completion. Use pnpm lint, typecheck, test and build, plus integration, browser and manual checks as suites land. Verify clean installs with pnpm install --frozen-lockfile. Report actual results and exact blockers.
 - Use only isolated disposable replica-set test databases. Refuse the application database and unsafe names, isolate parallel runs and never clear non-test data. Keep fixtures in test setup.
-- Follow section 10. Pause the reserved task for Code0 A before finishing session verification, B before implementing project access, C after the base project issue query and before filters or pagination. D and E are optional genuine activities only.
+- Follow section 10. A is complete. Pause at B in 3.2 after route definitions and model context, before the permission condition. Pause at C in 3.3 after the base query, before the pagination tie-breaker. D and E are optional genuine activities only.
 - Provide actual paths, sanitized prompt, expected change and verification command. Await real output or revised instructions. Review the diff, independently verify and record genuine evidence in docs/code0-usage.md. Never invent sessions, test results, screenshots or completed work.
 - Finish each phase with the section 12 report covering status, delivered paths, verification, manual review, Code0, remaining work and the explicit stop. Wait for authorization.
 

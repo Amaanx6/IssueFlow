@@ -36,4 +36,7 @@ it("refuses unsafe integration targets", () => {
   ])
     expect(() => assertTestUri(uri, app)).toThrow();
   expect(() => assertTestUri(app + "_test", app + "_test")).toThrow();
+  expect(() =>
+    assertTestUri(app + "_test", app + "_test?retryWrites=true"),
+  ).toThrow();
 });

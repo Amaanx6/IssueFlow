@@ -1,0 +1,270 @@
+openapi: 3.1.0
+info:
+  title: IssueFlow API
+  version: 0.3.1
+  description: Existing routes only. Use a cookie jar. Local browser mutations require Origin http://localhost:5173 and X-IssueFlow-Request set to 1. Foreign origins are rejected even on reads. Responses include X-Request-ID.
+servers:
+  - url: /api
+paths:
+  /health:
+    get:
+      operationId: health
+      responses:
+        "200":
+          description: Health
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "403": { $ref: "#/components/responses/Failure" }
+        "500": { $ref: "#/components/responses/Failure" }
+  /ready:
+    get:
+      operationId: ready
+      responses:
+        "200":
+          description: Ready
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ready" }
+        "403": { $ref: "#/components/responses/Failure" }
+        "500": { $ref: "#/components/responses/Failure" }
+        "503": { $ref: "#/components/responses/Failure" }
+  /auth/register:
+    post:
+      operationId: register
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Mutation"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Register" }
+      responses:
+        "201":
+          description: Own account and one-hour HttpOnly session cookie
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "400": { $ref: "#/components/responses/Failure" }
+        "403": { $ref: "#/components/responses/Failure" }
+        "409": { $ref: "#/components/responses/Failure" }
+        "413": { $ref: "#/components/responses/Failure" }
+        "415": { $ref: "#/components/responses/Failure" }
+        "429": { $ref: "#/components/responses/RateLimit" }
+        "500": { $ref: "#/components/responses/Failure" }
+        "503": { $ref: "#/components/responses/Failure" }
+  /auth/login:
+    post:
+      operationId: login
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Mutation"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Login" }
+      responses:
+        "200":
+          description: Own account and one-hour HttpOnly session cookie
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "400": { $ref: "#/components/responses/Failure" }
+        "401": { $ref: "#/components/responses/Failure" }
+        "403": { $ref: "#/components/responses/Failure" }
+        "413": { $ref: "#/components/responses/Failure" }
+        "415": { $ref: "#/components/responses/Failure" }
+        "429": { $ref: "#/components/responses/RateLimit" }
+        "500": { $ref: "#/components/responses/Failure" }
+        "503": { $ref: "#/components/responses/Failure" }
+  /auth/me:
+    get:
+      operationId: me
+      security: [{ session: [] }]
+      responses:
+        "200":
+          description: Account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "401": { $ref: "#/components/responses/Failure" }
+        "403": { $ref: "#/components/responses/Failure" }
+        "500": { $ref: "#/components/responses/Failure" }
+        "503": { $ref: "#/components/responses/Failure" }
+  /auth/logout:
+    post:
+      operationId: logout
+      security: [{ session: [] }, {}]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Mutation"
+      responses:
+        "204":
+          description: Revoke current session version if valid and clear cookie
+        "400": { $ref: "#/components/responses/Failure" }
+        "403": { $ref: "#/components/responses/Failure" }
+        "413": { $ref: "#/components/responses/Failure" }
+        "415": { $ref: "#/components/responses/Failure" }
+        "500": { $ref: "#/components/responses/Failure" }
+        "503": { $ref: "#/components/responses/Failure" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: issueflow_session }
+  parameters:
+    Origin:
+      {
+        in: header,
+        name: Origin,
+        required: true,
+        schema: { type: string },
+        example: "http://localhost:5173",
+      }
+    Mutation:
+      {
+        in: header,
+        name: X-IssueFlow-Request,
+        required: true,
+        schema: { type: string, const: "1" },
+      }
+  responses:
+    Failure:
+      description: Safe validation, authentication, authorization, conflict, body, database or server error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            {
+              error:
+                {
+                  code: FORBIDDEN,
+                  message: Request origin or header rejected.,
+                  requestId: example,
+                },
+            }
+    RateLimit:
+      description: Too many attempts
+      headers:
+        Retry-After:
+          { schema: { type: integer }, description: Seconds until retry }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Id: { type: string, pattern: "^[a-fA-F0-9]{24}$" }
+    DateOnly: { type: [string, "null"], format: date }
+    PageMeta:
+      type: object
+      additionalProperties: false
+      required: [page, pageSize, total, totalPages]
+      properties:
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1, maximum: 50 }
+        total: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+    Email:
+      {
+        type: string,
+        format: email,
+        maxLength: 254,
+        description: Trimmed and lowercased,
+      }
+    Password:
+      {
+        type: string,
+        writeOnly: true,
+        minLength: 12,
+        description: At most 72 UTF-8 bytes,
+      }
+    Name: { type: string, minLength: 2, maxLength: 60 }
+    Login:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { $ref: "#/components/schemas/Email" }
+        password: { $ref: "#/components/schemas/Password" }
+    Register:
+      type: object
+      additionalProperties: false
+      required: [name, email, password]
+      properties:
+        name: { $ref: "#/components/schemas/Name" }
+        email: { $ref: "#/components/schemas/Email" }
+        password: { $ref: "#/components/schemas/Password" }
+    Account:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [id, name, email]
+          properties:
+            id: { $ref: "#/components/schemas/Id" }
+            name: { $ref: "#/components/schemas/Name" }
+            email: { $ref: "#/components/schemas/Email" }
+      example:
+        {
+          data:
+            {
+              id: aaaaaaaaaaaaaaaaaaaaaaaa,
+              name: Sample User,
+              email: user@example.org,
+            },
+        }
+    Health:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [status, database]
+          properties:
+            status: { const: ok }
+            database:
+              { enum: [connected, disconnected, connecting, disconnecting] }
+      example: { data: { status: ok, database: disconnected } }
+    Ready:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [status]
+          properties:
+            status: { const: ready }
+      example: { data: { status: ready } }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              {
+                enum:
+                  [
+                    EMAIL_EXISTS,
+                    RATE_LIMITED,
+                    UNAUTHENTICATED,
+                    DB_UNAVAILABLE,
+                    FORBIDDEN,
+                    NOT_FOUND,
+                    VALIDATION_ERROR,
+                    INTERNAL_ERROR,
+                    PAYLOAD_TOO_LARGE,
+                    UNSUPPORTED_MEDIA_TYPE,
+                  ],
+              }
+            message: { type: string }
+            requestId: { type: string }
+            fields:
+              {
+                type: object,
+                additionalProperties: { type: array, items: { type: string } },
+              }

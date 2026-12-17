@@ -1,15 +1,13 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { beforeAll, afterAll, expect, it } from "vitest";
 import mongoose from "mongoose";
+import { randomBytes } from "node:crypto";
+import { expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.js";
-import { assertTestUri } from "./isolation.js";
+import { testReplica } from "./replica.js";
 import jwt from "jsonwebtoken";
 
 const origin = "https://issueflow.example";
-const prefix = "run_" + randomUUID().replaceAll("-", "") + "_";
-const connection = mongoose.createConnection();
+const { prefix, connection } = testReplica(["users", "auth_windows"]);
 const options = {
   prefix,
   connection,
@@ -33,38 +31,6 @@ const post = (path: string, server = app) =>
       "X-IssueFlow-Request": "1",
       "X-Forwarded-For": "192.0.2.1",
     });
-
-beforeAll(async () => {
-  const file = new URL("../.env", import.meta.url);
-  if (existsSync(file)) process.loadEnvFile(file);
-  const uri = process.env.MONGODB_TEST_URI;
-  assertTestUri(uri, process.env.MONGODB_URI);
-  try {
-    await connection.openUri(uri, {
-      dbName: "issueflow_test",
-      serverSelectionTimeoutMS: 5000,
-    });
-    if (connection.name !== "issueflow_test") throw Error();
-    const hello = await connection.db!.command({ hello: 1 });
-    if (!hello.setName || !hello.isWritablePrimary) throw Error();
-  } catch {
-    throw Error("Unable to verify writable test replica set");
-  }
-});
-
-afterAll(async () => {
-  try {
-    if (connection.readyState === 1 && connection.name === "issueflow_test") {
-      for (const suffix of ["users", "auth_windows"]) {
-        const name = prefix + suffix;
-        if (await connection.db!.listCollections({ name }).hasNext())
-          await connection.db!.dropCollection(name);
-      }
-    }
-  } finally {
-    await connection.close();
-  }
-});
 
 it("persists one normalized user and issues a secure cookie", async () => {
   const res = await post("register").send({
