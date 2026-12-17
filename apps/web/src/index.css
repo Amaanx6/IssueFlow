@@ -34,3 +34,34 @@ body {
   outline: 2px solid var(--primary);
   outline-offset: 4px;
 }
+.mark {
+  @apply relative size-6 before:absolute before:size-[17px] before:border-2 before:border-primary before:rounded after:absolute after:bottom-0 after:right-0 after:size-[17px] after:border-2 after:border-primary after:rounded;
+}
+h1 {
+  @apply text-[22px] leading-7 font-semibold tracking-tight;
+}
+.entry {
+  @apply w-full h-11 rounded-lg border border-[#858d9d] pl-3 text-base sm:text-sm aria-invalid:border-destructive focus:border-primary;
+}
+button {
+  @apply cursor-pointer disabled:cursor-wait;
+}
+.primary {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary text-white px-4 font-medium hover:bg-indigo-800 disabled:opacity-75;
+}
+.action {
+  @apply inline-flex items-center min-h-11 text-primary font-medium hover:underline underline-offset-4;
+}
+.feedback {
+  @apply text-destructive mt-1.5 text-sm;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  a,
+  input {
+    transition:
+      color 140ms ease-out,
+      background-color 140ms ease-out,
+      border-color 140ms ease-out;
+  }
+}
