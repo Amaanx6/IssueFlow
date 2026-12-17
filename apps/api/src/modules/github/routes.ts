@@ -25,11 +25,24 @@ const router=Router();
 router.use(["/github","/projects/:projectId/github","/issues/:issueId/github"],(_req,_res,next)=>{
 if(!config)throw new HttpError(503,"INTEGRATION_UNAVAILABLE","GitHub integration is not configured.");next();
 });
+router.get("/github/status",async(req,res)=>{
+const {projectId}=parse(z.strictObject({projectId:objectId}),req.query);
+await access(ctx,projectId,req.user!.id,{owner:true});
+const grant=await ctx.githubGrants.findOne({actorId:req.user!.id}).select("login expiresAt refreshToken");
+res.json({data:{authorized:!!grant&&(!grant.expiresAt||grant.expiresAt.getTime()>Date.now()||!!grant.refreshToken),login:grant?.login??null}});
+});
+router.get("/github/installations",async(req,res)=>{
+const input=parse(pagination.pick({page:true}).extend({projectId:objectId}),req.query);
+await access(ctx,input.projectId,req.user!.id,{owner:true,write:true});
+const rows=await config!.provider.installations(await actorToken(ctx,config!,req.user!.id),input.page);
+res.json({data:rows.map(r=>({id:String(r.id),login:r.account.login,repositorySelection:r.repository_selection})),meta:{page:input.page,pageSize:50,hasMore:rows.length===50}});
+});
 router.post("/github/connect",async(req,res)=>{
 const {projectId}=parse(z.strictObject({projectId:objectId}),req.body),actor=req.user!.id;
 await access(ctx,projectId,actor,{owner:true,write:true});
 const state=randomBytes(32).toString("hex");
 await new ctx.githubStates({digest:digest(state),actorId:actor,projectId,expiresAt:new Date(Date.now()+600000)}).save();
+res.set("Cache-Control","no-store");
 res.json({data:{authorizationUrl:config!.provider.authorize(state)}});
 });
 router.get("/github/callback",async(req,res)=>{
@@ -39,7 +52,8 @@ if(!state)throw new HttpError(400,"VALIDATION_ERROR","Authorization expired or d
 await access(ctx,String(state.projectId),req.user!.id,{owner:true,write:true});
 const tokens=await config!.provider.exchange(input.code),viewer=await config!.provider.viewer(tokens.access_token);
 await ctx.githubGrants.findOneAndUpdate({actorId:req.user!.id},{$set:{githubId:String(viewer.id),login:viewer.login,token:seal(tokens.access_token,config!.encryptionKey),refreshToken:tokens.refresh_token?seal(tokens.refresh_token,config!.encryptionKey):undefined,expiresAt:tokens.expires_in?new Date(Date.now()+tokens.expires_in*1000):undefined}},{upsert:true});
-res.json({data:{authorized:true,projectId:String(state.projectId)}});
+res.set("Cache-Control","no-store");
+res.redirect(303,`/projects/${String(state.projectId)}/members?github=authorized`);
 });
 router.get("/github/repositories",async(req,res)=>{
 const input=parse(pagination.pick({page:true}).extend({projectId:objectId,installationId:providerId}),req.query);

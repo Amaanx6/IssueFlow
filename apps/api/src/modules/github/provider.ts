@@ -12,6 +12,7 @@ authorize(state:string):string;
 exchange(code:string):Promise<Token>;
 refresh(token:string):Promise<Token>;
 viewer(token:string):Promise<{id:number,login:string}>;
+installations(token:string,page:number):Promise<{id:number,account:{login:string},repository_selection:string}[]>;
 repositories(token:string,installation:string,page:number):Promise<RemoteRepo[]>;
 verify(token:string,installation:string,repo:string):Promise<{repository:RemoteRepo,accountId:string,permissions:{issues:string,pull_requests:string}}>;
 readIssue(installation:string,repo:string,number:number):Promise<RemoteIssue>;
@@ -43,12 +44,19 @@ return {
 authorize:state=>"https://github.com/login/oauth/authorize?"+new URLSearchParams({client_id:config.clientId,redirect_uri:config.callbackUrl,state}),
 exchange:code=>oauth({code,redirect_uri:config.callbackUrl}),refresh:refresh_token=>oauth({grant_type:"refresh_token",refresh_token}),
 viewer:async access=>z.object({id:z.number(),login:z.string()}).parse(await send("/user",access)),
+installations:async(access,page)=>z.object({installations:z.array(z.object({id:z.number().int(),account:z.object({login:z.string()}),repository_selection:z.string()}))}).parse(await send("/user/installations?per_page=50&page="+page,access)).installations,
 repositories:async(access,installation,page)=>{
 const result=await send("/user/installations/"+installation+"/repositories?per_page=50&page="+page,access);
 return z.object({repositories:z.array(z.object({id:z.number(),full_name:z.string(),private:z.boolean(),permissions:z.object({push:z.boolean().optional(),admin:z.boolean().optional(),maintain:z.boolean().optional()}).optional()}))}).parse(result).repositories;
 },
 verify:async(access,installation,repo)=>{
-const userRepo=await send("/repositories/"+repo,access) as RemoteRepo;
+let userRepo:RemoteRepo|undefined;
+for(let page=1;page<=100;page++){
+const rows=await send("/user/installations/"+installation+"/repositories?per_page=50&page="+page,access) as {repositories:RemoteRepo[]};
+userRepo=rows.repositories.find(r=>String(r.id)===repo);
+if(userRepo||rows.repositories.length<50)break;
+}
+if(!userRepo)throw new ProviderError(403);
 if(!userRepo.permissions?.push&&!userRepo.permissions?.admin&&!userRepo.permissions?.maintain)throw new ProviderError(403);
 const now=Math.floor(Date.now()/1000),signed=jwt.sign({iat:now-30,exp:now+540,iss:config.appId},config.privateKey,{algorithm:"RS256"});
 const installed=await send("/app/installations/"+installation,signed);

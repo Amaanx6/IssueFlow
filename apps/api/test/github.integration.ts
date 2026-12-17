@@ -45,6 +45,7 @@ const mockProvider: Provider = {
   exchange: async () => ({ access_token: "gho_test_token" }),
   refresh: async () => ({ access_token: "gho_refreshed_token" }),
   viewer: async () => ({ id: 5001, login: "owner-gh" }),
+  installations: async () => [{id:7001,account:{login:"acme"},repository_selection:"selected"}],
   repositories: async () => [
     {
       id: 9001,
