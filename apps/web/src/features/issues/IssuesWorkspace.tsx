@@ -1,3 +1,4 @@
+import { WorkspaceSelect } from "@/components/WorkspaceSelect";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -421,7 +422,7 @@ function IssueEditorBody({
               {d.project.name}
             </span>
           </div>
-          <h2 className="mt-1 text-lg font-semibold break-words">{d.title}</h2>
+
         </div>
         {!standalone && (
           <button
@@ -435,7 +436,7 @@ function IssueEditorBody({
         )}
       </div>
 
-      <form onSubmit={handleSaveIssue} className="space-y-4">
+      <form onSubmit={handleSaveIssue} className="workspace-editor space-y-4">
         <div>
           <label
             htmlFor="detail-title"
@@ -452,7 +453,7 @@ function IssueEditorBody({
               setEditTitle(e.target.value);
               markDirty();
             }}
-            className="entry pr-3"
+            className="workspace-editor-title"
           />
         </div>
 
@@ -472,11 +473,11 @@ function IssueEditorBody({
               setEditDesc(e.target.value);
               markDirty();
             }}
-            className="w-full rounded-lg border bg-muted p-3 text-sm text-foreground focus:border-primary"
+            className="workspace-editor-description"
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="workspace-properties"><h3>Properties</h3>
           <div>
             <label
               htmlFor="detail-status"
@@ -484,7 +485,7 @@ function IssueEditorBody({
             >
               Status
             </label>
-            <select
+            <WorkspaceSelect
               id="detail-status"
               value={editStatus}
               disabled={!d.permissions.canEdit}
@@ -499,7 +500,7 @@ function IssueEditorBody({
               <option value="todo">To do</option>
               <option value="in_progress">In progress</option>
               <option value="done">Done</option>
-            </select>
+            </WorkspaceSelect>
           </div>
 
           <div>
@@ -509,7 +510,7 @@ function IssueEditorBody({
             >
               Priority
             </label>
-            <select
+            <WorkspaceSelect
               id="detail-priority"
               value={editPriority}
               disabled={!d.permissions.canEdit}
@@ -525,7 +526,7 @@ function IssueEditorBody({
               <option value="medium">Medium</option>
               <option value="high">High</option>
               <option value="urgent">Urgent</option>
-            </select>
+            </WorkspaceSelect>
           </div>
 
           <div>
@@ -535,7 +536,7 @@ function IssueEditorBody({
             >
               Assignee
             </label>
-            <select
+            <WorkspaceSelect
               id="detail-assignee"
               value={editAssigneeId}
               disabled={!d.permissions.canEdit}
@@ -555,7 +556,7 @@ function IssueEditorBody({
                   {m.name}
                 </option>
               ))}
-            </select>
+            </WorkspaceSelect>
           </div>
 
           <div>
@@ -563,7 +564,7 @@ function IssueEditorBody({
               htmlFor="detail-due"
               className="mb-1 block text-xs font-medium text-muted-foreground"
             >
-              Due date (UTC)
+              Due date
             </label>
             <input
               id="detail-due"
@@ -855,6 +856,9 @@ export function IssuesWorkspace({
   const dueParam = searchParams.get("due") ?? "";
   const pageParam = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
+  const [groupBy, setGroupBy] = useState("status");
+  const [sortBy, setSortBy] = useState("default");
+  const [showProject, setShowProject] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDesc, setNewDesc] = useState("");
@@ -1176,7 +1180,7 @@ export function IssuesWorkspace({
               >
                 Priority
               </label>
-              <select
+              <WorkspaceSelect
                 id="issue-priority"
                 value={newPriority}
                 onChange={(e) =>
@@ -1190,7 +1194,7 @@ export function IssuesWorkspace({
                 <option value="medium">Medium</option>
                 <option value="high">High</option>
                 <option value="urgent">Urgent</option>
-              </select>
+              </WorkspaceSelect>
             </div>
             <div>
               <label
@@ -1199,7 +1203,7 @@ export function IssuesWorkspace({
               >
                 Status
               </label>
-              <select
+              <WorkspaceSelect
                 id="issue-status"
                 value={newStatus}
                 onChange={(e) =>
@@ -1212,7 +1216,7 @@ export function IssuesWorkspace({
                 <option value="todo">To do</option>
                 <option value="in_progress">In progress</option>
                 <option value="done">Done</option>
-              </select>
+              </WorkspaceSelect>
             </div>
             <div>
               <label
@@ -1221,7 +1225,7 @@ export function IssuesWorkspace({
               >
                 Assignee
               </label>
-              <select
+              <WorkspaceSelect
                 id="issue-assignee"
                 value={newAssigneeId}
                 onChange={(e) => setNewAssigneeId(e.target.value)}
@@ -1233,14 +1237,14 @@ export function IssuesWorkspace({
                     {m.name}
                   </option>
                 ))}
-              </select>
+              </WorkspaceSelect>
             </div>
             <div>
               <label
                 htmlFor="issue-due"
                 className="mb-1.5 block text-xs font-medium text-muted-foreground"
               >
-                Due date (UTC)
+                Due date
               </label>
               <input
                 id="issue-due"
@@ -1586,7 +1590,9 @@ export function IssuesWorkspace({
   }
 
   const rows = issuesQuery.data?.data ?? [];
-  const groups = (["todo", "in_progress", "done"] as const).map(status => ({ status, items: rows.filter(item => item.status === status) })).filter(group => group.items.length > 0);
+  const orderedRows = [...rows].sort((a, b) => sortBy === "title" ? a.title.localeCompare(b.title) : sortBy === "due" ? (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") : 0);
+  const groupKeys = groupBy === "priority" ? ["urgent", "high", "medium", "low"] : groupBy === "none" ? ["all"] : ["todo", "in_progress", "done"];
+  const groups = groupKeys.map(status => ({ status, items: orderedRows.filter(item => groupBy === "none" || (groupBy === "priority" ? item.priority : item.status) === status) })).filter(group => group.items.length > 0);
   const metaInfo = issuesQuery.data?.meta;
   const pageTitle =
     mode === "project-issues"
@@ -1663,7 +1669,7 @@ export function IssuesWorkspace({
               <label htmlFor="filter-status" className="sr-only">
                 Status filter
               </label>
-              <select
+              <WorkspaceSelect
                 id="filter-status"
                 value={statusParam}
                 onChange={(e) =>
@@ -1676,14 +1682,14 @@ export function IssuesWorkspace({
                 <option value="todo">To do</option>
                 <option value="in_progress">In progress</option>
                 <option value="done">Done</option>
-              </select>
+              </WorkspaceSelect>
             </div>
 
             <div>
               <label htmlFor="filter-priority" className="sr-only">
                 Priority filter
               </label>
-              <select
+              <WorkspaceSelect
                 id="filter-priority"
                 value={priorityParam}
                 onChange={(e) =>
@@ -1697,7 +1703,7 @@ export function IssuesWorkspace({
                     {PRIORITY_LABEL[p] ?? p}
                   </option>
                 ))}
-              </select>
+              </WorkspaceSelect>
             </div>
 
             <div className="flex items-center gap-2">
@@ -1728,6 +1734,12 @@ export function IssuesWorkspace({
                 </button>
               )}
             </div>
+            <details className="workspace-display"><summary>Display</summary><div className="workspace-display-panel">
+              <label>Grouping <WorkspaceSelect value={groupBy} onChange={e => setGroupBy(e.target.value)}><option value="status">Status</option><option value="priority">Priority</option><option value="none">No grouping</option></WorkspaceSelect></label>
+              <label>Ordering <WorkspaceSelect value={sortBy} onChange={e => setSortBy(e.target.value)}><option value="default">Default</option><option value="title">Title</option><option value="due">Due date</option></WorkspaceSelect></label>
+              <label><input type="checkbox" checked={showProject} onChange={e => setShowProject(e.target.checked)} /> Show project</label>
+              <small>Applies to the current page of issues.</small>
+            </div></details>
           </section>
 
           {issuesQuery.isPending ? (
@@ -1783,13 +1795,13 @@ export function IssuesWorkspace({
             </section>
           ) : (
             <div className="workspace-issue-groups">
-              {groups.map(group => <section key={group.status} aria-label={STATUS_LABEL[group.status]}>
-                <div className="workspace-group-heading"><span className="workspace-status" data-status={group.status}>{group.status === "done" ? <CircleCheck size={15} /> : group.status === "in_progress" ? <CircleDashed size={15} /> : <Circle size={15} />}</span>{STATUS_LABEL[group.status]} <span className="text-muted-foreground">{group.items.length}</span></div>
+              {groups.map(group => <section key={group.status} aria-label={STATUS_LABEL[group.status] ?? PRIORITY_LABEL[group.status] ?? "All issues"}>
+                <div className="workspace-group-heading"><span className="workspace-status" data-status={group.status}>{group.status === "done" ? <CircleCheck size={15} /> : group.status === "in_progress" ? <CircleDashed size={15} /> : <Circle size={15} />}</span>{STATUS_LABEL[group.status] ?? PRIORITY_LABEL[group.status] ?? "All issues"} <span className="text-muted-foreground">{group.items.length}</span></div>
                 <ul>{group.items.map(item => <li key={item.id} className="workspace-issue-line">
                   <span className="workspace-status" data-priority={item.priority} title={PRIORITY_LABEL[item.priority]}><Signal size={15} aria-hidden /><span className="sr-only">{PRIORITY_LABEL[item.priority]}</span></span>
                   <span className="workspace-issue-key">{item.key}</span>
                   <button type="button" className="workspace-issue-title" onClick={() => { if (drawerDirty) setDiscardPrompt(true); else setDrawerIssueId(item.id); }}>{item.title}</button>
-                  <span className="workspace-issue-project">{item.project.name}</span>
+                  <span className="workspace-issue-project">{showProject ? item.project.name : ""}</span>
                   <span className="workspace-issue-date">{item.dueDate ? new Date(item.dueDate).toLocaleDateString(undefined, {month: "short", day: "numeric", timeZone: "UTC"}) : ""}</span>
                   <span className="workspace-mini-avatar" title={item.assignee?.name ?? "Unassigned"} aria-label={item.assignee?.name ?? "Unassigned"}>{item.assignee?.name.slice(0, 1).toUpperCase() ?? "–"}</span>
                 </li>)}</ul>

@@ -206,3 +206,23 @@ select {
 .workspace-board { align-items:start; }
 @media(min-width:1024px) { .workspace-content { padding:12px 16px; } .workspace-shell .primary,.workspace-shell .secondary { font-size:12px; } }
 @media(max-width:640px) { .workspace-issue-line { grid-template-columns:16px 68px minmax(0,1fr) 24px; gap:6px; } .workspace-issue-project,.workspace-issue-date { display:none; } .workspace-filterbar > div { flex:1 1 140px; } .workspace-filterbar .entry { width:100%; } }
+
+/* Compact workspace controls */
+.workspace-select { position: relative; min-width: 0; }
+.workspace-select-trigger { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:32px; padding:5px 9px; border:1px solid var(--border); border-radius:6px; font-size:12px; text-align:left; background:var(--raised); }
+.workspace-select-trigger:disabled { opacity:.5; }
+.workspace-select-menu,.workspace-display-panel { position:absolute; z-index:40; top:calc(100% + 4px); left:0; min-width:180px; width:max-content; max-width: min(300px, 80vw); padding:5px; border:1px solid var(--border); border-radius:8px; background:var(--raised); box-shadow:0 8px 24px #0006; }
+.workspace-select-menu button { display:flex; align-items:center; justify-content:space-between; gap:16px; width:100%; padding:7px 9px; border-radius:4px; font-size:12px; text-align:left; }
+.workspace-select-menu button:hover,.workspace-select-menu button:focus-visible { background:var(--interactive); }
+.workspace-display { position:relative; margin-left:auto; font-size:12px; }
+.workspace-display summary { cursor:pointer; padding:7px 12px; border:1px solid var(--border); border-radius:6px; }
+.workspace-display-panel { left:auto; right:0; width:240px; padding:12px; }
+.workspace-display-panel label { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; }
+.workspace-display-panel small { color:var(--muted-foreground); }
+.workspace-editor-title,.workspace-editor-description { width:100%; background:transparent; border:1px solid transparent; border-radius:5px; padding:6px; color:inherit; }
+.workspace-editor-title { font-size:19px; font-weight:600; }
+.workspace-editor-description { min-height:90px; font-size:14px; resize:vertical; }
+.workspace-editor-title:hover,.workspace-editor-description:hover,.workspace-editor-title:focus,.workspace-editor-description:focus { border-color:var(--border); }
+.workspace-properties { display:grid; gap:8px; border:1px solid var(--border); border-radius:8px; padding:12px; }
+.workspace-properties h3 { font-size:13px; font-weight:600; margin-bottom:4px; }
+.workspace-properties > div { display:grid; grid-template-columns:90px minmax(0,1fr); align-items:center; gap:8px; }

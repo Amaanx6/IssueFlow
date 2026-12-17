@@ -253,9 +253,18 @@ export function WorkspaceShell({
       role="dialog"
       aria-modal="true"
       aria-label="Global search"
+      onKeyDown={e => {
+        const links = Array.from(e.currentTarget.querySelectorAll<HTMLAnchorElement>("a[href]"));
+        if (!links.length) return;
+        const index = links.indexOf(document.activeElement as HTMLAnchorElement);
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          links[index < 0 ? (e.key === "ArrowDown" ? 0 : links.length - 1) : (index + (e.key === "ArrowDown" ? 1 : -1) + links.length) % links.length]?.focus();
+        } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); links[0]?.click(); }
+      }}
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-16"
     >
-      <div className="w-full max-w-lg rounded-xl border bg-[var(--raised)] p-4 text-foreground shadow-xl">
+      <div className="w-full max-w-xl rounded-xl border bg-[var(--raised)] p-4 text-foreground shadow-xl">
         <div className="flex items-center gap-2 border-b pb-3">
           <Search size={16} aria-hidden className="text-muted-foreground" />
           <input
