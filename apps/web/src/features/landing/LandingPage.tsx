@@ -93,7 +93,6 @@ export function LandingPage() {
       </header>
       <main>
         <section className="hero">
-          <div className="hero-kicker"><span /> Issue tracking for engineering teams</div>
           <motion.h1 {...reveal}>
             Less tracking.
             <br />
