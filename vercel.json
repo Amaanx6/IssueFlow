@@ -6,13 +6,13 @@
       "framework": "express",
       "entrypoint": "src/function.ts",
       "installCommand": "pnpm install --frozen-lockfile",
-      "buildCommand": "pnpm exec turbo run build --filter=@issueflow/api..."
+      "buildCommand": "pnpm --filter @issueflow/shared build && pnpm --filter @issueflow/api typecheck"
     },
     "web": {
       "root": "apps/web",
       "framework": "vite",
       "installCommand": "pnpm install --frozen-lockfile",
-      "buildCommand": "pnpm exec turbo run build --filter=@issueflow/web...",
+      "buildCommand": "pnpm --filter @issueflow/shared build && pnpm --filter @issueflow/web build",
       "outputDirectory": "dist"
     }
   },

@@ -38,7 +38,8 @@ const result = z
     ...process.env,
     NODE_ENV: process.env.VERCEL === "1" ? "production" : process.env.NODE_ENV,
   });
-if (!result.success) throw Error("Invalid API configuration");
+if (!result.success)
+  throw Error(`Invalid API configuration: ${result.error.issues.map((issue) => issue.path.join(".")).join(", ")}`);
 export const env = result.data;
 if (
   env.NODE_ENV === "production" &&
