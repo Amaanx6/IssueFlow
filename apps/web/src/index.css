@@ -226,3 +226,17 @@ select {
 .workspace-properties { display:grid; gap:8px; border:1px solid var(--border); border-radius:8px; padding:12px; }
 .workspace-properties h3 { font-size:13px; font-weight:600; margin-bottom:4px; }
 .workspace-properties > div { display:grid; grid-template-columns:90px minmax(0,1fr); align-items:center; gap:8px; }
+
+/* Workspace interaction refinements. */
+.workspace-group-toggle { display:grid; place-items:center; width:20px; height:24px; border-radius:4px; color:var(--muted-foreground); }
+.workspace-group-toggle:hover { background:var(--interactive); color:var(--foreground); }
+.workspace-issue-line[data-selected="true"] { background:var(--raised); box-shadow:inset 2px 0 var(--primary); }
+.workspace-editor .workspace-properties { border:0; border-top:1px solid var(--border); border-bottom:1px solid var(--border); border-radius:0; padding:12px 0; }
+.workspace-properties .workspace-select-trigger { background:transparent; border-color:transparent; }
+.workspace-properties .workspace-select-trigger:hover { background:var(--raised); border-color:var(--border); }
+.workspace-select-menu { max-height:min(280px, 45vh); overflow-y:auto; }
+.workspace-search-overlay a:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; background:var(--interactive); border-radius:5px; }
+.workspace-board li { transition:background-color .15s; }
+.workspace-board li:hover { background:var(--interactive); }
+@media (min-width:1024px) { .workspace-detail-pane { position:sticky; top:64px; align-self:flex-start; max-height:calc(100dvh - 80px); overflow-y:auto; } }
+@media (prefers-reduced-motion:reduce) { .workspace-board li { transition:none; } }

@@ -48,6 +48,7 @@ export function WorkspaceShell({
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  useEffect(() => { if (!searchOpen) setSearchQuery(""); }, [searchOpen]);
 
   const recentQuery = useQuery<ProjectSummary[]>({
     queryKey: ["projects", user.id, "recent"],
@@ -255,6 +256,12 @@ export function WorkspaceShell({
       aria-label="Global search"
       onKeyDown={e => {
         const links = Array.from(e.currentTarget.querySelectorAll<HTMLAnchorElement>("a[href]"));
+        if (e.key === "Tab") {
+          const focusable = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("input, button:not([disabled]), a[href]"));
+          const first = focusable[0], last = focusable[focusable.length - 1];
+          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+        }
         if (!links.length) return;
         const index = links.indexOf(document.activeElement as HTMLAnchorElement);
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -262,7 +269,7 @@ export function WorkspaceShell({
           links[index < 0 ? (e.key === "ArrowDown" ? 0 : links.length - 1) : (index + (e.key === "ArrowDown" ? 1 : -1) + links.length) % links.length]?.focus();
         } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); links[0]?.click(); }
       }}
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-16"
+      className="workspace-search-overlay fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-16" onClick={e => { if (e.target === e.currentTarget) setSearchOpen(false); }}
     >
       <div className="w-full max-w-xl rounded-xl border bg-[var(--raised)] p-4 text-foreground shadow-xl">
         <div className="flex items-center gap-2 border-b pb-3">
@@ -289,6 +296,8 @@ export function WorkspaceShell({
             <p className="py-4 text-center text-xs text-muted-foreground">
               Type a project name, key, or issue title to search.
             </p>
+          ) : searchQueryResult.isError ? (
+            <p role="alert" className="py-4 text-center text-xs text-muted-foreground">Search failed. <button type="button" onClick={() => void searchQueryResult.refetch()}>Retry</button></p>
           ) : searchQueryResult.isFetching ? (
             <p className="py-4 text-center text-xs text-muted-foreground">
               Searching...

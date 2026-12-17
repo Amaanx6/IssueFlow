@@ -436,7 +436,7 @@ function IssueEditorBody({
         )}
       </div>
 
-      <form onSubmit={handleSaveIssue} className="workspace-editor space-y-4">
+      <form onSubmit={handleSaveIssue} onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && dirty && !patchIssueMutation.isPending && d.permissions.canEdit) { e.preventDefault(); e.currentTarget.requestSubmit(); } }} className="workspace-editor space-y-4">
         <div>
           <label
             htmlFor="detail-title"
@@ -448,7 +448,7 @@ function IssueEditorBody({
             id="detail-title"
             type="text"
             value={editTitle}
-            disabled={!d.permissions.canEdit}
+            disabled={!d.permissions.canEdit || patchIssueMutation.isPending}
             onChange={(e) => {
               setEditTitle(e.target.value);
               markDirty();
@@ -468,7 +468,7 @@ function IssueEditorBody({
             id="detail-desc"
             rows={3}
             value={editDesc}
-            disabled={!d.permissions.canEdit}
+            disabled={!d.permissions.canEdit || patchIssueMutation.isPending}
             onChange={(e) => {
               setEditDesc(e.target.value);
               markDirty();
@@ -488,7 +488,7 @@ function IssueEditorBody({
             <WorkspaceSelect
               id="detail-status"
               value={editStatus}
-              disabled={!d.permissions.canEdit}
+              disabled={!d.permissions.canEdit || patchIssueMutation.isPending}
               onChange={(e) => {
                 setEditStatus(
                   e.target.value as "todo" | "in_progress" | "done",
@@ -513,7 +513,7 @@ function IssueEditorBody({
             <WorkspaceSelect
               id="detail-priority"
               value={editPriority}
-              disabled={!d.permissions.canEdit}
+              disabled={!d.permissions.canEdit || patchIssueMutation.isPending}
               onChange={(e) => {
                 setEditPriority(
                   e.target.value as "low" | "medium" | "high" | "urgent",
@@ -539,7 +539,7 @@ function IssueEditorBody({
             <WorkspaceSelect
               id="detail-assignee"
               value={editAssigneeId}
-              disabled={!d.permissions.canEdit}
+              disabled={!d.permissions.canEdit || patchIssueMutation.isPending}
               onChange={(e) => {
                 setEditAssigneeId(e.target.value);
                 markDirty();
@@ -570,7 +570,7 @@ function IssueEditorBody({
               id="detail-due"
               type="date"
               value={editDueDate}
-              disabled={!d.permissions.canEdit}
+              disabled={!d.permissions.canEdit || patchIssueMutation.isPending}
               onChange={(e) => {
                 setEditDueDate(e.target.value);
                 markDirty();
@@ -856,9 +856,12 @@ export function IssuesWorkspace({
   const dueParam = searchParams.get("due") ?? "";
   const pageParam = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
-  const [groupBy, setGroupBy] = useState("status");
-  const [sortBy, setSortBy] = useState("default");
+  const [groupBy, setGroupBy] = useState(() => searchParams.get("group") ?? "status");
+  const [sortBy, setSortBy] = useState(() => searchParams.get("order") ?? "default");
   const [showProject, setShowProject] = useState(true);
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
+  const [showDates, setShowDates] = useState(true);
+  const [showAssignees, setShowAssignees] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDesc, setNewDesc] = useState("");
@@ -1738,6 +1741,8 @@ export function IssuesWorkspace({
               <label>Grouping <WorkspaceSelect value={groupBy} onChange={e => setGroupBy(e.target.value)}><option value="status">Status</option><option value="priority">Priority</option><option value="none">No grouping</option></WorkspaceSelect></label>
               <label>Ordering <WorkspaceSelect value={sortBy} onChange={e => setSortBy(e.target.value)}><option value="default">Default</option><option value="title">Title</option><option value="due">Due date</option></WorkspaceSelect></label>
               <label><input type="checkbox" checked={showProject} onChange={e => setShowProject(e.target.checked)} /> Show project</label>
+              <label><input type="checkbox" checked={showDates} onChange={e => setShowDates(e.target.checked)} /> Show due dates</label>
+              <label><input type="checkbox" checked={showAssignees} onChange={e => setShowAssignees(e.target.checked)} /> Show assignees</label>
               <small>Applies to the current page of issues.</small>
             </div></details>
           </section>
@@ -1796,14 +1801,14 @@ export function IssuesWorkspace({
           ) : (
             <div className="workspace-issue-groups">
               {groups.map(group => <section key={group.status} aria-label={STATUS_LABEL[group.status] ?? PRIORITY_LABEL[group.status] ?? "All issues"}>
-                <div className="workspace-group-heading"><span className="workspace-status" data-status={group.status}>{group.status === "done" ? <CircleCheck size={15} /> : group.status === "in_progress" ? <CircleDashed size={15} /> : <Circle size={15} />}</span>{STATUS_LABEL[group.status] ?? PRIORITY_LABEL[group.status] ?? "All issues"} <span className="text-muted-foreground">{group.items.length}</span></div>
-                <ul>{group.items.map(item => <li key={item.id} className="workspace-issue-line">
+                <div className="workspace-group-heading"><button type="button" aria-expanded={!collapsedGroups.includes(group.status)} aria-label={`Toggle ${STATUS_LABEL[group.status] ?? PRIORITY_LABEL[group.status] ?? "All issues"}`} onClick={() => setCollapsedGroups(prev => prev.includes(group.status) ? prev.filter(key => key !== group.status) : [...prev, group.status])} className="workspace-group-toggle">{collapsedGroups.includes(group.status) ? "▸" : "▾"}</button><span className="workspace-status" data-status={group.status}>{group.status === "done" ? <CircleCheck size={15} /> : group.status === "in_progress" ? <CircleDashed size={15} /> : <Circle size={15} />}</span>{STATUS_LABEL[group.status] ?? PRIORITY_LABEL[group.status] ?? "All issues"} <span className="text-muted-foreground">{group.items.length}</span></div>
+                <ul hidden={collapsedGroups.includes(group.status)}>{group.items.map(item => <li key={item.id} className="workspace-issue-line" data-selected={drawerIssueId === item.id}>
                   <span className="workspace-status" data-priority={item.priority} title={PRIORITY_LABEL[item.priority]}><Signal size={15} aria-hidden /><span className="sr-only">{PRIORITY_LABEL[item.priority]}</span></span>
                   <span className="workspace-issue-key">{item.key}</span>
                   <button type="button" className="workspace-issue-title" onClick={() => { if (drawerDirty) setDiscardPrompt(true); else setDrawerIssueId(item.id); }}>{item.title}</button>
                   <span className="workspace-issue-project">{showProject ? item.project.name : ""}</span>
-                  <span className="workspace-issue-date">{item.dueDate ? new Date(item.dueDate).toLocaleDateString(undefined, {month: "short", day: "numeric", timeZone: "UTC"}) : ""}</span>
-                  <span className="workspace-mini-avatar" title={item.assignee?.name ?? "Unassigned"} aria-label={item.assignee?.name ?? "Unassigned"}>{item.assignee?.name.slice(0, 1).toUpperCase() ?? "–"}</span>
+                  <span className="workspace-issue-date">{showDates && item.dueDate ? new Date(item.dueDate).toLocaleDateString(undefined, {month: "short", day: "numeric", timeZone: "UTC"}) : ""}</span>
+                  <span className="workspace-mini-avatar" style={{visibility: showAssignees ? "visible" : "hidden"}} title={item.assignee?.name ?? "Unassigned"} aria-label={item.assignee?.name ?? "Unassigned"}>{showAssignees ? item.assignee?.name.slice(0, 1).toUpperCase() ?? "–" : ""}</span>
                 </li>)}</ul>
               </section>)}
             </div>

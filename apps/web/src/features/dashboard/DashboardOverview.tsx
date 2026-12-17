@@ -158,7 +158,7 @@ export function DashboardOverview({
                 to="/my-issues?due=overdue"
                 className="rounded-xl border bg-[var(--muted)] p-4 hover:border-[var(--strong)]"
               >
-                <p className="text-xs text-muted-foreground">Overdue (UTC)</p>
+                <p className="text-xs text-muted-foreground">Overdue</p>
                 <p className="mt-1 text-3xl font-semibold text-[var(--destructive)]">
                   {data.counts.overdue}
                 </p>
@@ -232,7 +232,7 @@ export function DashboardOverview({
                         </span>
                       </Link>
                       <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                        {item.dueDate ? new Date(item.dueDate).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" }) + " UTC" : "No due date"}
+                        {item.dueDate ? new Date(item.dueDate).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" }) : "No due date"}
                       </span>
                     </li>
                   ))}

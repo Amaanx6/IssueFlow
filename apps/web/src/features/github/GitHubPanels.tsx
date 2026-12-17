@@ -1,3 +1,4 @@
+import { WorkspaceSelect } from "@/components/WorkspaceSelect";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
@@ -128,7 +129,7 @@ export function IssueGitHubPanel({ issueId }: { issueId: string }) {
               <label htmlFor="gh-resolution" className="text-muted-foreground">
                 Keep version:
               </label>
-              <select
+              <WorkspaceSelect
                 id="gh-resolution"
                 value={resolution}
                 onChange={(e) =>
@@ -138,7 +139,7 @@ export function IssueGitHubPanel({ issueId }: { issueId: string }) {
               >
                 <option value="local">IssueFlow local</option>
                 <option value="remote">GitHub remote</option>
-              </select>
+              </WorkspaceSelect>
             </div>
           )}
           <button

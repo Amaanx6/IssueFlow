@@ -1,3 +1,4 @@
+import { WorkspaceSelect } from "@/components/WorkspaceSelect";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -360,7 +361,7 @@ export function BoardView({
             <label htmlFor="board-priority" className="sr-only">
               Priority filter
             </label>
-            <select
+            <WorkspaceSelect
               id="board-priority"
               value={priorityParam}
               onChange={(e) =>
@@ -374,7 +375,7 @@ export function BoardView({
                   {PRIORITY_LABEL[p] ?? p}
                 </option>
               ))}
-            </select>
+            </WorkspaceSelect>
           </div>
 
           <div className="flex items-center gap-2">
@@ -541,7 +542,7 @@ export function BoardView({
                             >
                               Move {item.key} to status
                             </label>
-                            <select
+                            <WorkspaceSelect
                               id={`move-${item.id}`}
                               value={item.status}
                               disabled={isMoving}
@@ -555,7 +556,7 @@ export function BoardView({
                                   {opt.label}
                                 </option>
                               ))}
-                            </select>
+                            </WorkspaceSelect>
                           </div>
                         </li>
                       );

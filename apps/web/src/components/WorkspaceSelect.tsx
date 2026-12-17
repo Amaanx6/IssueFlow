@@ -19,7 +19,7 @@ export function WorkspaceSelect({ id, value, disabled, children, onChange }: Pro
     if (!open) return;
     const close = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
     document.addEventListener("pointerdown", close);
-    root.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+    (root.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? root.current?.querySelector<HTMLButtonElement>('[role="menuitemradio"]'))?.focus();
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
   return <div className="workspace-select" ref={root} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }} onKeyDown={e => {
@@ -27,6 +27,7 @@ export function WorkspaceSelect({ id, value, disabled, children, onChange }: Pro
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault(); if (!open) { setOpen(true); return; }
       const buttons = Array.from(root.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []);
+      if (!buttons.length) return;
       const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
       buttons[(index + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
     }
