@@ -239,13 +239,11 @@ Subsequent test coverage should include account registration and duplicate email
 
 ## Production deployment
 
-Vercel is the intended deployment platform. The preferred architecture serves the Vite frontend and Express API through same-origin `/api` routes, with MongoDB Atlas providing persistent storage.
+Vercel Services deploy the Vite frontend and Express API together on one origin. The checked-in `vercel.json` defines an `api` service rooted at `apps/api` and a `web` service rooted at `apps/web`. `/api/*` routes to the API without changing its path; HTML navigations use the web app's SPA entry, and other requests go to the web service for static-file handling. Both services are public on their respective routes. The browser uses the same-origin `/api` URL, so there are no service-to-service bindings.
 
-1. Import the GitHub repository into Vercel.
-2. Configure the monorepo build and function entry points according to the checked-in deployment configuration.
-3. Set server-side environment variables in Vercel, using separate preview and production data where appropriate.
-4. Verify the SPA fallback does not intercept API requests.
-5. Deploy and verify health, readiness, registration, login, session cookies, issue persistence and direct navigation to protected routes.
+1. Import the repository into Vercel and keep the repository root as the project root.
+2. Set `WEB_ORIGIN` to the exact HTTPS deployment origin, plus the API's `MONGODB_URI` and `JWT_SECRET` as server-side environment variables. Use separate preview and production data where appropriate.
+3. Verify health, readiness, registration, login, secure session cookies, issue persistence and direct navigation to protected routes.
 
 Reuse MongoDB connections across warm function invocations. Do not depend on local filesystem persistence, persistent background processes or in-memory session state.
 
