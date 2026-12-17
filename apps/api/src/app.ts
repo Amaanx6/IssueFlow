@@ -1,4 +1,6 @@
 import { authRoutes, type AuthConfig } from "./modules/auth/routes.js";
+import { featureRoutes } from "./modules/routes.js";
+import { HttpError } from "./modules/http.js";
 import { fail } from "./middleware/errors.js";
 import { fileURLToPath } from "node:url";
 import { extname } from "node:path";
@@ -63,6 +65,11 @@ export function createApp(
       "/api/auth",
       authRoutes(auth, () => db.ping()),
     );
+  if (auth)
+    app.use(
+      "/api",
+      featureRoutes(auth, () => db.ping()),
+    );
   app.use("/api", (_req, res) =>
     fail(res, 404, "NOT_FOUND", "Route not found."),
   );
@@ -84,6 +91,15 @@ export function createApp(
   app.use((_req, res) => fail(res, 404, "NOT_FOUND", "Route not found."));
   const errors: ErrorRequestHandler = (err, _req, res, next) => {
     if (res.headersSent) return next(err);
+    if (err instanceof HttpError)
+      return fail(res, err.status, err.code, err.message);
+    if (err.code === 11000)
+      return fail(
+        res,
+        409,
+        err.keyPattern?.key ? "PROJECT_KEY_EXISTS" : "VERSION_CONFLICT",
+        "A conflicting record already exists.",
+      );
     if (
       /^(MongoNetwork|MongoServerSelection|MongoTopologyClosed|MongoNotConnected)/.test(
         err.name,

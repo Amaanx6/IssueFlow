@@ -18,3 +18,7 @@ Copy this blank template for each verified activity. Omit secrets and private da
 - **Independent verification.** Used the repository's pnpm test:integration command in place of the plan's unavailable npm run test:api. All seven merged tests passed against isolated issueflow_test collections. A valid cookie returned only public account fields. Missing, expired, expiration-free and replayed cookies returned 401. Logout returned 204 and a repeated old logout preserved the new login.
 - **Outcome.** Retained the implementation. Added independent invalid signature, issuer, audience, algorithm, subject and missing-account checks. All eight integration tests passed.
 - **Browser check.** Chromium against the built client and isolated test API restored the account on refresh. The local HTTP cookie had HttpOnly, SameSite=Lax and path /. Sign-out removed it and the server rejected replay with 401. The integration suite separately checked Secure in production configuration.
+
+## User-authorized checkpoint override
+
+For the current backend implementation, the user explicitly waived the B and C pauses and authorized Codex to implement and independently verify these decisions. No Code0 activity is claimed for them. Activity A remains the only completed Code0 evidence.
