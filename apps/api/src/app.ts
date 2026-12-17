@@ -1,0 +1,76 @@
+import express, { type Response, type ErrorRequestHandler } from "express";
+import { randomUUID } from "node:crypto";
+import {
+  health,
+  ready,
+  type DatabaseState,
+  type ErrorCode,
+} from "@issueflow/shared";
+
+export interface Database {
+  state(): DatabaseState;
+  ping(): Promise<boolean>;
+}
+function fail(res: Response, status: number, code: ErrorCode, message: string) {
+  res
+    .status(status)
+    .json({ error: { code, message, requestId: res.get("X-Request-ID") } });
+}
+export function createApp(origin: string, db: Database): express.Express {
+  const app = express();
+  app.disable("x-powered-by");
+  app.use((_req, res, next) => {
+    res.set({ "X-Request-ID": randomUUID(), "Cache-Control": "no-store" });
+    next();
+  });
+  app.use(
+    "/api",
+    (req, res, next) => {
+      const mutation = !["GET", "HEAD", "OPTIONS"].includes(req.method);
+      if (
+        (req.get("Origin") && req.get("Origin") !== origin) ||
+        (mutation &&
+          (req.get("Origin") !== origin ||
+            req.get("X-IssueFlow-Request") !== "1"))
+      ) {
+        return fail(
+          res,
+          403,
+          "FORBIDDEN",
+          "Request origin or header rejected.",
+        );
+      }
+      if (
+        mutation &&
+        (req.headers["transfer-encoding"] ||
+          Number(req.headers["content-length"]) > 0) &&
+        !req.is("application/json")
+      )
+        return fail(res, 415, "UNSUPPORTED_MEDIA_TYPE", "JSON required.");
+      next();
+    },
+    express.json({ limit: "64kb" }),
+  );
+  app.get("/api/health", (_req, res) => {
+    res.json(health.parse({ data: { status: "ok", database: db.state() } }));
+  });
+  app.get("/api/ready", async (_req, res) => {
+    if (!(await db.ping().catch(() => false)))
+      return fail(res, 503, "DB_UNAVAILABLE", "Database unavailable.");
+    res.json(ready.parse({ data: { status: "ready" } }));
+  });
+  app.use((_req, res) => fail(res, 404, "NOT_FOUND", "Route not found."));
+  const errors: ErrorRequestHandler = (err, _req, res, next) => {
+    if (res.headersSent) return next(err);
+    if (err.status === 413)
+      return fail(res, 413, "PAYLOAD_TOO_LARGE", "Request exceeds 64 KB.");
+    if (err.status === 400)
+      return fail(res, 400, "VALIDATION_ERROR", "Invalid JSON.");
+    if (err.status === 415)
+      return fail(res, 415, "UNSUPPORTED_MEDIA_TYPE", "Unsupported encoding.");
+    console.error("Request failed", res.get("X-Request-ID"));
+    fail(res, 500, "INTERNAL_ERROR", "Unexpected server error.");
+  };
+  app.use(errors);
+  return app;
+}

@@ -1,0 +1,31 @@
+{
+  "name": "@issueflow/api",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@issueflow/shared": "workspace:*",
+    "express": "^5",
+    "mongoose": "^9",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@issueflow/eslint-config": "workspace:*",
+    "@issueflow/typescript-config": "workspace:*",
+    "eslint": "10.9.1",
+    "typescript": "~6.0.0",
+    "@types/node": "^24",
+    "vitest": "^4",
+    "tsx": "4.23.16",
+    "supertest": "7.3.2",
+    "@types/supertest": "7.2.1",
+    "@types/express": "5.0.6"
+  }
+}

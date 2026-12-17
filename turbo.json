@@ -1,21 +1,49 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
-  "ui": "tui",
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**"
+      ]
     },
     "lint": {
-      "dependsOn": ["^lint"]
+      "dependsOn": [
+        "^lint"
+      ]
     },
-    "check-types": {
-      "dependsOn": ["^check-types"]
+    "typecheck": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "test": {
+      "dependsOn": [
+        "^build"
+      ],
+      "cache": false
     },
     "dev": {
+      "dependsOn": [
+        "@issueflow/shared#build"
+      ],
+      "persistent": true,
+      "cache": false
+    },
+    "@issueflow/api#dev": {
+      "dependsOn": [
+        "^build"
+      ],
+      "persistent": true,
       "cache": false,
-      "persistent": true
+      "passThroughEnv": [
+        "PORT",
+        "NODE_ENV",
+        "WEB_ORIGIN",
+        "MONGODB_URI"
+      ]
     }
   }
 }
