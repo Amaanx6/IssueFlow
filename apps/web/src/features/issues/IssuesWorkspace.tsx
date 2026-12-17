@@ -924,12 +924,12 @@ export function IssuesWorkspace({
       (mode === "project-issues" || mode === "project-activity"),
   });
 
-  const labelsQuery = useQuery<{ id: string; name: string; color: string }[]>({
+  const labelsQuery = useQuery<LabelItem[]>({
     queryKey: ["project-labels", user.id, projectId],
     queryFn: async ({ signal }) => {
       const res = await http.get(`/projects/${projectId}/labels`, { signal });
       const raw = Array.isArray(res.data?.data) ? res.data.data : [];
-      return raw.map((item: unknown) => label.parse(item) as { id: string; name: string; color: string } as { id: string; name: string; color: string } as LabelItem);
+      return raw.map((item: unknown) => label.parse(item) as LabelItem);
     },
     enabled: Boolean(projectId) && mode === "project-issues",
   });
@@ -1252,7 +1252,7 @@ export function IssuesWorkspace({
                 Labels
               </span>
               <div className="flex flex-wrap gap-2">
-                {(labelsQuery.data ?? []).map((l: LabelItem) => {
+                {(labelsQuery.data ?? []).map((l) => {
                   const checked = newLabelIds.includes(l.id);
                   return (
                     <button
