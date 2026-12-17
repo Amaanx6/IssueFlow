@@ -25,6 +25,14 @@ import { transaction } from "../../config/transaction.js";
 import { event } from "../events.js";
 import {disconnectRequired} from "../github/routes.js";
 import { limitModel, retryAfter } from "../auth/limit.js";
+// Serialize name-changing operations per owner, including concurrent creates.
+async function ensureUniqueName(ctx: Context, ownerId: string, name: string, session: import("mongoose").ClientSession, exclude?: Types.ObjectId) {
+  await ctx.users.updateOne({ _id: ownerId }, { $inc: { projectNameGuard: 1 } }, { session });
+  const normalized = name.trim().normalize("NFKC").toLowerCase();
+  const rows = await ctx.projects.find({ ownerId, ...(exclude ? { _id: { $ne: exclude } } : {}) }).select("name").session(session);
+  if (rows.some(row => row.name.trim().normalize("NFKC").toLowerCase() === normalized))
+    throw new HttpError(409, "PROJECT_NAME_EXISTS", "A project with this name already exists.");
+}
 export const departureLimit = 100;
 export function projectRoutes(
   ctx: Context,
@@ -62,6 +70,7 @@ export function projectRoutes(
       key = requestKey(req);
     const result = await transaction(ctx.connection, (session) =>
       idempotent(ctx, actor, key, "project", input, session, async () => {
+        await ensureUniqueName(ctx, actor, input.name, session);
         const project = await new ctx.projects({
           ...input,
           ownerId: actor,
@@ -104,6 +113,7 @@ export function projectRoutes(
         (input.description !== undefined &&
           input.description !== project.description);
       if (changed) {
+        if (input.name !== undefined && input.name !== project.name) await ensureUniqueName(ctx, actor, input.name, session, project._id);
         Object.assign(project, { ...input, version: project.version + 1 });
         await project.save({ session });
         await event(ctx, session, {
@@ -252,6 +262,7 @@ export function projectRoutes(
       p.memberIds = p.memberIds.filter((id) => String(id) !== input.userId);
       p.memberIds.push(p.ownerId);
       await disconnectRequired(ctx,p._id,session);
+      await ensureUniqueName(ctx, input.userId, p.name, session, p._id);
       p.ownerId = new Types.ObjectId(input.userId);
       p.version++;
       await p.save({ session });

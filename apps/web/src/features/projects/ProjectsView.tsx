@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { FolderKanban, FolderPlus, Github, Settings, UserPlus, X } from "lucide-react";
+import { FolderKanban, FolderPlus, Github, Settings, Trash2, UserPlus, X } from "lucide-react";
 import {
   pageMeta,
   projectDetail,
@@ -76,7 +76,7 @@ function ProjectSettingsForm({
     onError: (err) => {
       setEditNotice(null);
       if (isAxiosError(err) && err.response?.status === 409) {
-        setEditError("Project changed on the server. Refresh and try again.");
+        setEditError(err.response?.data?.error?.message ?? "Project changed on the server. Refresh and try again.");
         return;
       }
       setEditError("Could not save project changes.");
@@ -194,10 +194,11 @@ export function ProjectsView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [createOpen]);
 
+  const listState = searchParams.get("state") === "trashed" ? "trashed" : searchParams.get("state") === "archived" ? "archived" : "active";
   const listQuery = useQuery<PagedProjects>({
-    queryKey: ["projects", user.id, "active"],
+    queryKey: ["projects", user.id, listState],
     queryFn: async ({ signal }) => {
-      const res = await http.get("/projects?state=active&page=1&pageSize=50", {
+      const res = await http.get(`/projects?state=${listState}&page=1&pageSize=50`, {
         signal,
       });
       return parsePagedProjects(res.data);
@@ -239,6 +240,10 @@ export function ProjectsView({
     onError: (err) => {
       if (isAxiosError(err)) {
         const code = err.response?.data?.error?.code;
+        if (code === "PROJECT_NAME_EXISTS") {
+          setFormError("You already own a project with this name.");
+          return;
+        }
         if (code === "PROJECT_KEY_EXISTS" || err.response?.status === 409) {
           setFormError("That project key already exists. Choose another key.");
           return;
@@ -298,6 +303,26 @@ export function ProjectsView({
       }
       setMemberError("Could not add member. Check the email and try again.");
     },
+  });
+
+  const [deleteKey, setDeleteKey] = useState("");
+  const lifecycle = useMutation({
+    mutationFn: async ({ project, action }: { project: ProjectDetail; action: "delete" | "restore" }) => {
+      const url = `/projects/${project.id}`;
+      if (action === "delete") {
+        const archived = project.state === "active" ? projectDetail.parse((await http.post(`${url}/archive`, { version: project.version })).data.data) : project;
+        await http.delete(url, { headers: { "If-Match": `"${archived.version}"` }, data: { key: deleteKey } });
+      } else await http.post(`${url}/${action}`, { version: project.version });
+    },
+    onSuccess: () => { setDeleteKey(""); invalidateWorkspace(client, user.id); navigate("/projects"); },
+    onError: () => { void detailQuery.refetch(); invalidateWorkspace(client, user.id); },
+  });
+  const removeMember = useMutation({
+    mutationFn: async ({ id, project }: { id: string; project: ProjectDetail }) => {
+      await http.delete(`/projects/${project.id}/members/${id}`, { headers: { "If-Match": `"${project.version}"` } });
+    },
+    onSuccess: () => { setMemberError(null); setMemberNotice("Teammate removed."); invalidateWorkspace(client, user.id); },
+    onError: err => { setMemberError(isAxiosError(err) ? err.response?.data?.error?.message ?? "Could not remove teammate." : "Could not remove teammate."); void detailQuery.refetch(); },
   });
 
   function openCreateModal() {
@@ -538,11 +563,12 @@ export function ProjectsView({
                     <span className="rounded bg-[var(--raised)] px-2 py-0.5 text-xs capitalize text-muted-foreground">
                       {m.role}
                     </span>
+                    {isOwner && project.state === "active" && m.role !== "owner" && <button className="secondary px-3 text-xs" disabled={removeMember.isPending || addMemberMutation.isPending} onClick={() => { if (window.confirm(`Remove ${m.name} from this project?`)) removeMember.mutate({ id: m.id, project }); }}>Remove</button>}
                   </li>
                 ))}
               </ul>
 
-              {isOwner && (
+              {isOwner && project.state === "active" && (
                 <form
                   onSubmit={handleAddMember}
                   className="mt-4 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-end"
@@ -588,7 +614,7 @@ export function ProjectsView({
               )}
             </section>
 
-            {isOwner && projectId && (
+            {isOwner && projectId && project.state === "active" && (
               <ProjectSettingsForm
                 key={`${project.id}-${project.version}`}
                 project={project}
@@ -596,6 +622,16 @@ export function ProjectsView({
                 userId={user.id}
               />
             )}
+            {isOwner && <section className="rounded-xl border border-red-500/40 p-4 space-y-3">
+              <h2 className="font-semibold text-red-400">Project lifecycle</h2>
+              {project.state !== "trashed" && <>
+                <p className="text-sm text-muted-foreground">Delete moves this project to trash and preserves its data. Disconnect GitHub first. Type {project.key} to confirm.</p>
+                <input aria-label="Confirm project key" className="entry" value={deleteKey} onChange={e => setDeleteKey(e.target.value)} placeholder={project.key} />
+                <button className="secondary px-3 text-red-400" disabled={deleteKey !== project.key || lifecycle.isPending} onClick={() => lifecycle.mutate({ project, action: "delete" })}><Trash2 size={15} /> Delete project</button>
+              </>}
+              {project.state !== "active" && <button className="secondary px-3" disabled={lifecycle.isPending} onClick={() => lifecycle.mutate({ project, action: "restore" })}>Restore project</button>}
+              {lifecycle.isError && <p role="alert" className="feedback">{isAxiosError(lifecycle.error) ? lifecycle.error.response?.data?.error?.message ?? "Project action failed." : "Project action failed."}</p>}
+            </section>}
             </>}
           </div>
         )}
@@ -624,6 +660,7 @@ export function ProjectsView({
       }
     >
       {createModal}
+      <nav className="flex gap-3 mb-4" aria-label="Project status">{(["active", "archived", "trashed"] as const).map(state => <Link key={state} className={listState === state ? "primary px-3" : "secondary px-3"} to={`/projects?state=${state}`}>{state === "trashed" ? "Trash" : state === "active" ? "Active" : "Archived"}</Link>)}</nav>
 
       {listQuery.isPending ? (
         <div aria-busy="true" className="space-y-3">
@@ -672,7 +709,7 @@ export function ProjectsView({
                 <td className="text-muted-foreground">{p.key}</td>
                 <td><span className="workspace-person"><span className="workspace-mini-avatar" aria-hidden>{p.owner.name.slice(0, 1).toUpperCase()}</span>{p.owner.name}</span></td>
                 <td>{p.memberCount}</td><td className="capitalize">{p.viewerRole}</td>
-                <td><div className="flex flex-wrap gap-3"><Link to={`/projects/${p.id}/members`} className="workspace-text-action">Members</Link>{p.viewerRole === "owner" && <Link to={`/projects/${p.id}/integrations`} className="inline-flex items-center gap-1.5 text-primary hover:underline"><Github size={15} aria-hidden /> GitHub</Link>}<Link to={`/projects/${p.id}/issues`} className="workspace-text-action">Open issues ›</Link></div></td>
+                <td><div className="flex flex-wrap gap-3"><Link to={`/projects/${p.id}/members`} className="secondary px-3"><Settings size={15} /> Project settings</Link>{p.viewerRole === "owner" && <Link to={`/projects/${p.id}/integrations`} className="inline-flex items-center gap-1.5 text-primary hover:underline"><Github size={15} aria-hidden /> GitHub</Link>}<Link to={`/projects/${p.id}/issues`} className="workspace-text-action">Open issues ›</Link></div></td>
               </tr>
             ))}</tbody>
           </table>

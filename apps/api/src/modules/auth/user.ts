@@ -24,6 +24,7 @@ const schema = new Schema(
       maxlength: 254,
     },
     passwordHash: { type: String, required: true, select: false },
+    projectNameGuard: { type: Number, default: 0, select: false },
     sessionVersion: { type: Number, required: true, default: 0, min: 0 },
   },
   {

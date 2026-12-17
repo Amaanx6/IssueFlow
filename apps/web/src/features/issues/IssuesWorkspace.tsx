@@ -1565,7 +1565,7 @@ export function IssuesWorkspace({
               to={`/projects/${projectId}/members`}
               className="secondary min-h-11 px-3.5 text-sm"
             >
-              Members
+              Project settings
             </Link>
           </div>
         }
@@ -1658,7 +1658,7 @@ export function IssuesWorkspace({
                 to={`/projects/${projectId}/members`}
                 className="secondary min-h-11 px-3 text-xs"
               >
-                Members
+                Project settings
               </Link>
               <button
                 type="button"

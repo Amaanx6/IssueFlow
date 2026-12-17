@@ -30,6 +30,7 @@ export const errorCode = z.enum([
   "INVALID_ASSIGNEE",
   "ACCOUNT_NOT_FOUND",
   "PROJECT_KEY_EXISTS",
+  "PROJECT_NAME_EXISTS",
   "MEMBER_EXISTS",
   "IDEMPOTENCY_CONFLICT",
 ]);

@@ -165,3 +165,14 @@ it("rejects oversized departures atomically and handles the supported maximum", 
     await ctx.issues.countDocuments({ projectId: p.id, assigneeId: actors[2] }),
   ).toBe(0);
 });
+
+it("rejects normalized duplicate project names on create and rename", async () => {
+  const first = await call(0, "post", "/projects").send({ name: "Unique Name", key: "UN1" }).expect(201);
+  await call(0, "post", "/projects").send({ name: " unique name ", key: "UN2" }).expect(409);
+  const second = await call(0, "post", "/projects").send({ name: "Other Name", key: "UN2" }).expect(201);
+  await call(0, "patch", `/projects/${second.body.data.id}`).send({ name: "UNIQUE NAME", version: 1 }).expect(409);
+  await call(1, "post", "/projects").send({ name: "Unique Name", key: "UN1" }).expect(201);
+  await call(0, "patch", `/projects/${first.body.data.id}`).send({ name: "unique name", version: 1 }).expect(200);
+  const concurrent = await Promise.all(["UN3", "UN4"].map(key => call(0, "post", "/projects").send({ name: "Concurrent Name", key })));
+  expect(concurrent.map(r => r.status).sort()).toEqual([201, 409]);
+});
