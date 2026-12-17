@@ -80,6 +80,11 @@ try {
         .selectOption("");
       await filters.getByRole("button", { name: "Fewer filters" }).click();
     }
+    if (width === 1440) {
+      await page.mouse.move(245, 300);
+      await shot("dots");
+      await page.mouse.move(720, 40);
+    }
     await page.locator(".workspace .issue").first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toHaveAttribute("aria-modal", "true");

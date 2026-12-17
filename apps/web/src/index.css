@@ -2,28 +2,28 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 :root {
-  color-scheme: light;
-  --background: #ffffff;
-  --sidebar: #f7f8fa;
-  --muted: #f7f8fa;
-  --raised: #ffffff;
-  --interactive: #f2f4f7;
-  --foreground: #171a21;
-  --muted-foreground: #475467;
-  --subtle: #667085;
-  --border: #e4e7ec;
-  --strong: #667085;
-  --primary: #4338ca;
-  --primary-foreground: #ffffff;
-  --selection: #eef2ff;
-  --success: #067647;
-  --warning: #b54708;
-  --destructive: #b42318;
+  color-scheme: dark;
+  --background: #09090b;
+  --sidebar: #0e0e11;
+  --muted: #121215;
+  --raised: #18181b;
+  --interactive: #202024;
+  --foreground: #fafafa;
+  --muted-foreground: #a1a1aa;
+  --subtle: #8b8b95;
+  --border: #27272a;
+  --strong: #3f3f46;
+  --primary: #b6f36b;
+  --primary-foreground: var(--background);
+  --selection: #1a2214;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --destructive: #f87171;
   --radius: 8px;
-  --panel: 12px;
-  --shadow: 0 16px 32px rgb(16 24 40 / 12%);
-  --display: 600 clamp(32px, 5vw, 48px)/1.1 var(--font-sans);
-  --heading: 600 28px/34px var(--font-sans);
+  --panel: 16px;
+  --shadow: 0 24px 48px #0005;
+  --display: 600 clamp(40px, 11.3vw, 44px)/1.09 var(--font-sans);
+  --heading: 600 30px/34px var(--font-sans);
   --gutter: 16px;
   --quick: 150ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -44,8 +44,8 @@
 }
 @media (min-width: 768px) {
   :root {
-    --display: 600 48px/54px var(--font-sans);
-    --heading: 600 32px/38px var(--font-sans);
+    --display: 600 76px/80px var(--font-sans);
+    --heading: 600 44px/48px var(--font-sans);
     --gutter: 24px;
   }
 }
@@ -78,7 +78,7 @@ h1 {
   border-color: var(--strong);
 }
 .entry:focus {
-  outline: 3px solid var(--primary);
+  outline: 3px solid #b6f36b24;
   outline-offset: 0;
 }
 button,
@@ -94,7 +94,7 @@ select {
   color: var(--background);
 }
 .primary:hover {
-  background: #3730a3;
+  background: #c7fa85;
 }
 .secondary {
   background: var(--raised);
