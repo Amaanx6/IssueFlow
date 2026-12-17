@@ -4,6 +4,7 @@ import { userModel } from "./auth/user.js";
 import type { AuthConfig } from "./auth/routes.js";
 import { createHash } from "node:crypto";
 import { HttpError } from "./http.js";
+import { githubModels } from "./github/models.js";
 const schema = new Schema(
   { actor: String, key: String, digest: String, response: Schema.Types.Mixed },
   { autoIndex: false, autoCreate: false, bufferCommands: false },
@@ -17,6 +18,7 @@ export function context(config: AuthConfig) {
     (config.prefix ?? "") + "receipts",
   );
   return {
+    ...githubModels(config.connection,config.prefix),
     ...models,
     users: userModel(config.connection, config.prefix),
     receipts,

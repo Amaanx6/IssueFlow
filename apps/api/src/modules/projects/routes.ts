@@ -23,6 +23,7 @@ import { access, membership } from "./access.js";
 import { projectViews } from "./view.js";
 import { transaction } from "../../config/transaction.js";
 import { event } from "../events.js";
+import {disconnectRequired} from "../github/routes.js";
 import { limitModel, retryAfter } from "../auth/limit.js";
 export const departureLimit = 100;
 export function projectRoutes(
@@ -250,6 +251,7 @@ export function projectRoutes(
         );
       p.memberIds = p.memberIds.filter((id) => String(id) !== input.userId);
       p.memberIds.push(p.ownerId);
+      await disconnectRequired(ctx,p._id,session);
       p.ownerId = new Types.ObjectId(input.userId);
       p.version++;
       await p.save({ session });
@@ -302,6 +304,7 @@ export function projectRoutes(
               "VALIDATION_ERROR",
               "Confirm the project key.",
             );
+          if(action==="archive")await disconnectRequired(ctx,p._id,session);
           p.state = next;
           p.version++;
           await p.save({ session });

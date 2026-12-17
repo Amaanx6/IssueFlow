@@ -15,6 +15,7 @@ export const ready = z.strictObject({
 });
 export type DatabaseState = z.infer<typeof health>["data"]["database"];
 export const errorCode = z.enum([
+  "INTEGRATION_UNAVAILABLE",
   "EMAIL_EXISTS",
   "RATE_LIMITED",
   "UNAUTHENTICATED",

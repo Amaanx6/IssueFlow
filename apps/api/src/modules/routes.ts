@@ -6,6 +6,7 @@ import { projectRoutes } from "./projects/routes.js";
 import { issueRoutes } from "./issues/routes.js";
 import { collaborationRoutes } from "./collaboration/routes.js";
 import { dashboardRoutes } from "./dashboard/routes.js";
+import {githubRoutes} from "./github/routes.js";
 export function featureRoutes(
   config: AuthConfig,
   ping: () => Promise<boolean>,
@@ -26,5 +27,6 @@ export function featureRoutes(
   router.use(issueRoutes(ctx));
   router.use(collaborationRoutes(ctx));
   router.use(dashboardRoutes(ctx));
+  router.use(githubRoutes(ctx,config.github));
   return router;
 }

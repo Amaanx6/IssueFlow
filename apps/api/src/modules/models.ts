@@ -81,6 +81,7 @@ const issue = new Schema(
     assigneeId: optionalId,
     labelIds: { type: [Schema.Types.ObjectId], validate: uniqueIds },
     reporterId: id,
+    reporterExternal: {id:String,name:String},
     dueDate: {
       type: String,
       default: null,
@@ -105,6 +106,7 @@ const activity = new Schema(
     projectId: id,
     issueId: optionalId,
     actorId: id,
+    externalActor: {id:String,name:String},
     actorSource: { ...text, enum: ["user", "github", "system"] },
     eventKey: text,
     action: text,
