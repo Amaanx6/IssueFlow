@@ -31,7 +31,7 @@ import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { IssueGitHubPanel } from "@/features/github/GitHubPanels";
 import { http } from "@/lib/http";
 
-type LabelItem = typeof label._type;
+type LabelItem = { id: string; name: string; color: "lime" | "blue" | "amber" | "violet" };
 
 type PageMetaInfo = {
   page: number;
@@ -823,7 +823,6 @@ function IssueEditorBody({
   );
 }
 
-
 interface IssuesWorkspaceProps {
   user: Account;
   mode: Mode;
@@ -930,7 +929,7 @@ export function IssuesWorkspace({
     queryFn: async ({ signal }) => {
       const res = await http.get(`/projects/${projectId}/labels`, { signal });
       const raw = Array.isArray(res.data?.data) ? res.data.data : [];
-      return raw.map((item: unknown) => label.parse(item));
+      return raw.map((item: unknown) => label.parse(item) as { id: string; name: string; color: string } as { id: string; name: string; color: string } as LabelItem);
     },
     enabled: Boolean(projectId) && mode === "project-issues",
   });
