@@ -177,6 +177,7 @@ function IssueEditorBody({
   const [editLabelIds, setEditLabelIds] = useState<string[]>(
     d.labels.map((l) => l.id),
   );
+  const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -249,6 +250,7 @@ function IssueEditorBody({
     onSuccess: async (updated) => {
       setSaveError(null);
       setSaveNotice("Changes saved.");
+      setEditing(false);
       setDirty(false);
       onDirtyChange(false);
       client.setQueryData(["issue-detail", user.id, d.id], updated);
@@ -366,6 +368,7 @@ function IssueEditorBody({
 
   function handleSaveIssue(e: FormEvent) {
     e.preventDefault();
+    if (!editing || !d.permissions.canEdit || !dirty || patchIssueMutation.isPending) return;
     setSaveError(null);
     setSaveNotice(null);
     const parsed = issuePatch.safeParse({
@@ -424,6 +427,10 @@ function IssueEditorBody({
           </div>
 
         </div>
+        <div className="flex items-center gap-1">
+          {d.permissions.canEdit && !editing && (
+            <button type="button" title="Edit issue" aria-label="Edit issue" className="secondary grid size-9 place-items-center" onClick={() => { resetDraft(); setSaveError(null); setSaveNotice(null); setEditing(true); }}><Pencil size={15} /></button>
+          )}
         {!standalone && (
           <button
             type="button"
@@ -434,9 +441,11 @@ function IssueEditorBody({
             <X size={18} />
           </button>
         )}
+        </div>
       </div>
 
       <form onSubmit={handleSaveIssue} onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && dirty && !patchIssueMutation.isPending && d.permissions.canEdit) { e.preventDefault(); e.currentTarget.requestSubmit(); } }} className="workspace-editor space-y-4">
+        {editing ? <>
         <div>
           <label
             htmlFor="detail-title"
@@ -580,6 +589,17 @@ function IssueEditorBody({
           </div>
         </div>
 
+        </> : <>
+          <h2 className="break-words text-xl font-semibold">{d.title}</h2>
+          <p className="whitespace-pre-wrap break-words text-sm">{d.description || "No description"}</p>
+          <div className="workspace-properties"><h3>Properties</h3>
+            <div><span className="text-xs text-muted-foreground">Status</span><span className="text-sm">{STATUS_LABEL[d.status]}</span></div>
+            <div><span className="text-xs text-muted-foreground">Priority</span><span className="text-sm">{PRIORITY_LABEL[d.priority]}</span></div>
+            <div><span className="text-xs text-muted-foreground">Assignee</span><span className="text-sm">{d.assignee?.name ?? "Unassigned"}</span></div>
+            <div><span className="text-xs text-muted-foreground">Due date</span><span className="text-sm">{d.dueDate ?? "No due date"}</span></div>
+          </div>
+        </>}
+
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>Reporter: {d.reporter.name}</span>
           <Link
@@ -604,7 +624,7 @@ function IssueEditorBody({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
           <div className="flex items-center gap-2">
-            {d.permissions.canEdit && (
+            {editing && d.permissions.canEdit && (
               <button
                 type="submit"
                 disabled={!dirty || patchIssueMutation.isPending}
@@ -613,10 +633,11 @@ function IssueEditorBody({
                 {patchIssueMutation.isPending ? "Saving..." : "Save changes"}
               </button>
             )}
-            {dirty && (
+            {editing && (
               <button
                 type="button"
-                onClick={resetDraft}
+                disabled={patchIssueMutation.isPending}
+                onClick={() => { resetDraft(); setSaveError(null); setEditing(false); }}
                 className="secondary min-h-10 px-3 text-xs"
               >
                 Cancel
@@ -624,9 +645,11 @@ function IssueEditorBody({
             )}
           </div>
 
-          {d.permissions.canDelete && (
+          {!editing && d.permissions.canDelete && (
             <div>
               {!deleteConfirm ? (
+                <details className="relative">
+                  <summary className="secondary cursor-pointer list-none px-3 py-2 text-xs" aria-label="Issue actions">•••</summary>
                 <button
                   type="button"
                   onClick={() => setDeleteConfirm(true)}
@@ -635,6 +658,7 @@ function IssueEditorBody({
                   <Trash2 size={14} aria-hidden />
                   <span>Delete</span>
                 </button>
+                </details>
               ) : (
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-[var(--destructive)]">
