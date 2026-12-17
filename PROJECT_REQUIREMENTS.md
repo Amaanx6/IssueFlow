@@ -26,12 +26,14 @@ This file defines the whole product. **Only the user's current instruction autho
 
 | Phase | Demonstrable outcome | Required verification |
 |---|---|---|
-| 1. Foundation | React reaches Express through Vite. Readiness reflects MongoDB state. | Build, checks, both health states |
-| 2. Accounts | A user registers, returns after refresh and signs out. | Session, validation and expiry tests |
+| 1. Foundation (complete) | React reaches Express through Vite. Readiness reflects MongoDB state. | Build, checks, both health states |
+| 2. Account lifecycle (complete) | A user registers, returns after refresh and signs out. | Session, validation and expiry tests |
+| 2.5. Landing page and authentication UI | Guests can find registration and sign-in. | Responsive layout and session regression checks |
 | 3. Projects | An owner adds an existing account. A third user cannot read the project. | Role and isolation tests |
 | 4. Issues | A member creates, assigns, filters, edits and closes an issue. | Persisted changes, conflicts, activity and search |
 | 5. Board and overview | A move stays consistent across board, list, My issues and overview. | Rollback, keyboard, mobile and counts |
-| 6. Release | A reviewer can run and verify the project from a clean clone. | Full tests, demo evidence, README and Code0 record |
+| 5.5. GitHub integration and synchronization (planned) | Teams can follow one issue across IssueFlow, GitHub and linked pull requests. | Connection, two-way sync, resolution and recovery tests |
+| 6. Final testing, deployment and submission | A reviewer can run and verify the project from a clean clone. | Full tests, demo evidence, README and Code0 record |
 
 ### Scope under deadline pressure
 
@@ -68,6 +70,16 @@ These are instructions for a real demonstration. Do not insert these records int
 Members include the owner for assignment. The server derives identity from the verified session and checks access on every request, including dashboard queries, counts, filters and direct issue links. Never trust client-supplied role, actor, project owner or reporter.
 
 **Deliberate limits.** One assignee or none. No team hierarchy, invitation service, account recovery, file uploads, real-time sockets, AI features, sprints, billing, custom workflows, project deletion, member removal or ownership transfer in v1. Use test accounts and non-sensitive projects for the assessment. No email verification in v1, so exact email alone does not prove account ownership. Disclose this limitation. Optional comments wait until core workflows pass.
+
+### GitHub workflow planned for Phase 5.5
+
+Connect project tracking to development without asking teams to enter the same issue twice. Keep this capability out of available-feature lists and product screens until implemented and verified. Unconnected projects retain the full local workflow.
+
+Only the project owner may authorize a GitHub account, install and authorize the GitHub App, list repositories accessible to both, select one public or private repository per project, configure synchronization, disconnect or reconnect. Show the repository visibility and explain which issue content will leave IssueFlow before confirmation. Pause synchronization on revoked permissions, repository access loss or installation removal. Preserve local work and show how to restore access.
+
+Create a GitHub issue automatically for each new local issue while connected. Automatically import issues opened on GitHub. Synchronize title, description, mapped assignees, configurable priority labels and supported status changes in both directions. Preserve local changes on GitHub failure and offer a visible retry. Keep the GitHub issue's stable ID, number and URL alongside the independent local key.
+
+A developer or authorized coding agent can investigate the mirrored issue and reference it in a pull request. Show the link through review and merge. When GitHub closes the issue after a qualifying merge, use the authoritative completed issue closure webhook to mark it Done and record the resolution. A PR link or merge alone never resolves an issue. Record a “not planned” closure separately without treating it as completion. Reopening restores an open state and records the change. Autonomous code fixes and PR creation by IssueFlow are outside this phase.
 
 ## 3. UI and interaction specification
 
@@ -123,7 +135,18 @@ Build a compact, light developer workspace. The most prominent item on a project
 - Put validation errors next to fields. Use persistent inline errors with Retry for failed page loads. Use short live-region notices for successful changes and actionable error messages for failed moves.
 - Confirm screenshots at 1440, 768 and 390 px and test keyboard-only navigation. Never require hover or drag to change an issue.
 
+### Planned GitHub surfaces for Phase 5.5
+
+| Surface | Required behavior |
+|---|---|
+| Project integrations | Offer Connect GitHub, repository selection dialog, connected repository details, status, synchronization preferences, disconnect confirmation and reconnect. Restrict management to owners. |
+| Issue list | Show a labeled GitHub icon, GitHub issue number, sync status and linked PR indicator where applicable. |
+| Issue details | Include Open on GitHub, sync status, last successful sync time, safe failure details, Retry synchronization and a GitHub activity timeline. Show each linked PR's number, title, author, branch, open/closed/merged state, GitHub URL and merge time when merged. |
+| History | Record repository connection at project level. Record GitHub issue creation, PR linking and merge, GitHub closure with reason, reopening and sync failure against the issue. Attribute external actions clearly. |
+
 ## 4. Architecture and repository boundaries
+
+For Phase 5.5 only, see the [proposed GitHub architecture](docs/github-integration.md) for webhook authentication, durable processing on Vercel Functions with Atlas, conflict handling and optional extensions to section 5. Existing browser security and local issue invariants continue to apply.
 
 Use a modular Express application with one React client and one MongoDB database. Keep functions small enough to explain in an interview. Use TypeScript strict mode throughout.
 
@@ -407,6 +430,13 @@ Each phase ends with a report and a hard stop. Treat unchecked items as targets.
 
 **Exit.** Demonstrate registration, refresh, valid login, logout and rejection of a formerly valid cookie. Stop before project code.
 
+### Phase 2.5. Landing page and authentication UI
+
+- [ ] Give guests a landing page with registration and sign-in entry points. Keep protected links and signed-in routing intact.
+- [ ] Check responsive layouts, keyboard access, validation, refresh and sign-out against the existing account lifecycle.
+
+**Exit.** Guests can reach both account flows and returning users retain their session. Stop before projects.
+
 ### Phase 3. Projects and team access
 
 **Goal.** Two registered accounts can share a project. A third stays outside it.
@@ -439,7 +469,18 @@ Each phase ends with a report and a hard stop. Treat unchecked items as targets.
 - [ ] Exercise a failed move, two tabs editing the same issue, a keyboard-only move and a phone-sized viewport. Verify counts against database records and repeat after reload.
 - [ ] Review focus, contrast, responsive layouts, long titles, touch targets and error messages. Add optional comments only if separately selected after the required work passes.
 
-**Exit.** Show one successful move, one rejected move with recovery and a refresh where board, list and dashboard agree. Stop before release work.
+**Exit.** Show one successful move, one rejected move with recovery and a refresh where board, list and dashboard agree. Stop before GitHub work.
+
+### Phase 5.5. GitHub integration and synchronization
+
+**Entry.** Start only with explicit authorization after verifying the core workflows through Phase 5, including access isolation, transactional history and consistent views. This phase is planned and unimplemented.
+
+- [ ] Demonstrate owner-only connection and recovery for public and private repositories. Confirm unconnected projects work without GitHub credentials.
+- [ ] Demonstrate creation and edits from each side with one linked pair, correct mappings and no echo writes. Verify visible failure, conflict review and retry without local data loss.
+- [ ] Verify all section 3 GitHub surfaces, PR metadata and history. Demonstrate merge without closure, completed closure, reopening and “not planned” across list, board and overview after refresh.
+- [ ] Pass the [integration scenarios](docs/github-integration.md#integration-scenarios) and repeat the core regression suite.
+
+**Exit.** Record evidence of both sync directions, verified closure and recovery across function invocations. Stop before release work.
 
 ### Phase 6. Release and assessment evidence
 
@@ -531,6 +572,7 @@ Keep the detailed record in `docs/code0-usage.md` and summarize it in the README
 | T12 | Due yesterday, today and completed yesterday | Only yesterday's open issue is overdue. |
 | T13 | Mobile and keyboard-only use | Create, assign, move and return without dragging. |
 | T14 | Restart API, open a direct link in production mode | Saved issue loads and unknown API paths return JSON 404. |
+| T15 | Repeat the Phase 5.5 integration scenarios | Verified two-way sync, accurate resolution, isolation and recovery with no duplicate effects. |
 
 ### Suggested 90-second demo
 
