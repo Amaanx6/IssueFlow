@@ -140,7 +140,7 @@ export function authRoutes(
     const user = await users.findOne(session).select("+passwordHash");
     if (!user || !(await bcrypt.compare(input.data.currentPassword, user.passwordHash))) return fail(res, 401, "UNAUTHENTICATED", "Current password is incorrect.");
     const updated = await users.findOneAndUpdate({ ...session, passwordHash: user.passwordHash }, { $set: { passwordHash: await bcrypt.hash(input.data.newPassword, 12) }, $inc: { sessionVersion: 1 } }, { returnDocument: "after" });
-    if (!updated) return fail(res, 409, "CONFLICT", "Session changed. Sign in again.");
+    if (!updated) return fail(res, 409, "VERSION_CONFLICT", "Session changed. Sign in again.");
     issueSession(res, updated, config);
     res.status(204).end();
   });
