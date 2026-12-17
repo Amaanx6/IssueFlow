@@ -176,3 +176,13 @@ it("rejects normalized duplicate project names on create and rename", async () =
   const concurrent = await Promise.all(["UN3", "UN4"].map(key => call(0, "post", "/projects").send({ name: "Concurrent Name", key })));
   expect(concurrent.map(r => r.status).sort()).toEqual([201, 409]);
 });
+
+it("moves an active project directly to trash only with its confirmed key", async () => {
+  const created = await call(0, "post", "/projects").send({ name: "Direct trash", key: "DT" }).expect(201);
+  const project = created.body.data;
+  const url = "/projects/" + project.id;
+  await call(0, "delete", url).set("If-Match", '"1"').send({ key: "WRONG" }).expect(400);
+  expect((await call(0, "get", url).expect(200)).body.data.state).toBe("active");
+  await call(0, "delete", url).set("If-Match", '"1"').send({ key: "DT" }).expect(204);
+  expect((await call(0, "get", url).expect(200)).body.data.state).toBe("trashed");
+});

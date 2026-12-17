@@ -125,7 +125,7 @@ h1 {
 }
 button,
 select {
-  @apply cursor-pointer disabled:cursor-wait;
+  @apply cursor-pointer disabled:cursor-not-allowed;
 }
 .primary,
 .secondary {

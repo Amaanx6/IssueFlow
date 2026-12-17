@@ -300,7 +300,7 @@ export function projectRoutes(
                 ? "active"
                 : action === "restore" && p.state === "trashed"
                   ? "archived"
-                  : action === "trash" && p.state === "archived"
+                  : action === "trash" && (p.state === "archived" || p.state === "active")
                     ? "trashed"
                     : null;
           if (!next)
@@ -315,7 +315,7 @@ export function projectRoutes(
               "VALIDATION_ERROR",
               "Confirm the project key.",
             );
-          if(action==="archive")await disconnectRequired(ctx,p._id,session);
+          if(action==="archive"||action==="trash")await disconnectRequired(ctx,p._id,session);
           p.state = next;
           p.version++;
           await p.save({ session });
