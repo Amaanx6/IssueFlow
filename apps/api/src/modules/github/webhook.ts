@@ -7,7 +7,7 @@ import {parse,HttpError} from "../http.js";
 import {transaction} from "../../config/transaction.js";
 export function githubWebhook(ctx:Context,config:GitHubConfig,ping:()=>Promise<boolean>):Router{
 const router=Router();
-router.post("/",express.raw({type:"application/json",limit:"64kb"}),async(req,res)=>{
+router.post("/",express.raw({type:"application/json",limit:"2mb"}),async(req,res)=>{
 const signature=req.get("X-Hub-Signature-256");
 if(!Buffer.isBuffer(req.body)||!signature||!/^sha256=[a-f0-9]{64}$/.test(signature)||!timingSafeEqual(Buffer.from(signature.slice(7),"hex"),createHmac("sha256",config.webhookSecret).update(req.body).digest()))throw new HttpError(403,"FORBIDDEN","Invalid webhook signature.");
 const deliveryId=parse(z.uuid(),req.get("X-GitHub-Delivery")),name=parse(z.string().max(80),req.get("X-GitHub-Event"));

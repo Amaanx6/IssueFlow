@@ -23,7 +23,7 @@ if(await ctx.githubConnections.exists({projectId,active:true}).session(session))
 export function githubRoutes(ctx:Context,config?:GitHubConfig):Router{
 const router=Router();
 router.use(["/github","/projects/:projectId/github","/issues/:issueId/github"],(_req,_res,next)=>{
-if(!config)throw new HttpError(503,"INTEGRATION_UNAVAILABLE","GitHub integration is not configured.");next();
+if(!config)throw new HttpError(503,"INTEGRATION_UNAVAILABLE","GitHub integration is not configured.");_res.set("Cache-Control","no-store");next();
 });
 router.get("/github/status",async(req,res)=>{
 const {projectId}=parse(z.strictObject({projectId:objectId}),req.query);
@@ -46,12 +46,18 @@ res.set("Cache-Control","no-store");
 res.json({data:{authorizationUrl:config!.provider.authorize(state)}});
 });
 router.get("/github/callback",async(req,res)=>{
-const input=parse(z.strictObject({state:z.string().length(64),code:z.string().min(1).max(512),installation_id:providerId.optional(),setup_action:z.string().optional()}),req.query);
+const input=parse(z.strictObject({state:z.string().length(64),code:z.string().min(1).max(512).optional(),error:z.string().max(100).optional(),error_description:z.string().max(1000).optional(),error_uri:z.string().max(1000).optional(),installation_id:providerId.optional(),setup_action:z.string().optional()}),req.query);
 const state=await ctx.githubStates.findOneAndDelete({digest:digest(input.state),actorId:req.user!.id,expiresAt:{$gt:new Date()}});
 if(!state)throw new HttpError(400,"VALIDATION_ERROR","Authorization expired or does not match this account.");
 await access(ctx,String(state.projectId),req.user!.id,{owner:true,write:true});
+if(input.error||!input.code){res.redirect(303,`/projects/${String(state.projectId)}/members?github=denied`);return;}
 const tokens=await config!.provider.exchange(input.code),viewer=await config!.provider.viewer(tokens.access_token);
-await ctx.githubGrants.findOneAndUpdate({actorId:req.user!.id},{$set:{githubId:String(viewer.id),login:viewer.login,token:seal(tokens.access_token,config!.encryptionKey),refreshToken:tokens.refresh_token?seal(tokens.refresh_token,config!.encryptionKey):undefined,expiresAt:tokens.expires_in?new Date(Date.now()+tokens.expires_in*1000):undefined}},{upsert:true});
+const existing=await ctx.githubGrants.findOne({githubId:String(viewer.id)});
+if(existing&&String(existing.actorId)!==req.user!.id)throw new HttpError(409,"VERSION_CONFLICT","GitHub account is already linked to another account.");
+const grant=await ctx.githubGrants.findOne({actorId:req.user!.id})??new ctx.githubGrants({actorId:req.user!.id});
+if(grant.githubId&&grant.githubId!==String(viewer.id)&&await ctx.githubConnections.exists({actorId:req.user!.id,active:true}))throw new HttpError(409,"VERSION_CONFLICT","Disconnect existing repositories before changing GitHub accounts.");
+grant.set({githubId:String(viewer.id),login:viewer.login,token:seal(tokens.access_token,config!.encryptionKey),refreshToken:tokens.refresh_token?seal(tokens.refresh_token,config!.encryptionKey):undefined,expiresAt:tokens.expires_in?new Date(Date.now()+tokens.expires_in*1000):undefined});
+await grant.save();
 res.set("Cache-Control","no-store");
 res.redirect(303,`/projects/${String(state.projectId)}/members?github=authorized`);
 });
@@ -73,7 +79,7 @@ await access(ctx,req.params.projectId,actor,{owner:true,write:true});
 const token=await actorToken(ctx,config!,actor),verified=await config!.provider.verify(token,input.installationId,input.repositoryId);
 const data=await transaction(ctx.connection,async session=>{
 const p=await access(ctx,req.params.projectId,actor,{owner:true,write:true,session});checkVersion(p.version,input.version);
-if(await ctx.githubConnections.exists({projectId:p._id,active:true}).session(session))throw new HttpError(409,"VERSION_CONFLICT","Disconnect or update the current connection.");
+if(await ctx.githubConnections.exists({$or:[{projectId:p._id},{repositoryId:input.repositoryId}],active:true}).session(session))throw new HttpError(409,"VERSION_CONFLICT","Project or repository already has an active connection.");
 for(const mapping of input.mappings){if(!participant(p,mapping.userId)||!await ctx.githubGrants.exists({actorId:mapping.userId,githubId:mapping.githubId,login:mapping.login}).session(session))throw new HttpError(400,"VALIDATION_ERROR","Identity mappings require verified participant accounts.");}
 if(new Set(input.mappings.map(m=>m.userId)).size!==input.mappings.length||new Set(input.mappings.map(m=>m.githubId)).size!==input.mappings.length)throw new HttpError(400,"VALIDATION_ERROR","Identity mappings must be unique.");
 p.version++;await p.save({session});
