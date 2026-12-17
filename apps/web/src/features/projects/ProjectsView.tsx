@@ -1,9 +1,10 @@
+import { GitHubIcon } from "@/components/GitHubIcon";
 import { canShowCachedData, invalidateWorkspace } from "@/lib/query-cache";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { FolderKanban, FolderPlus, Github, Settings, Trash2, UserPlus, X } from "lucide-react";
+import { FolderKanban, FolderPlus, Settings, Trash2, UserPlus, X } from "lucide-react";
 import {
   pageMeta,
   projectDetail,
@@ -543,7 +544,7 @@ export function ProjectsView({
 
             <nav aria-label="Project settings navigation" className="flex flex-wrap gap-2 border-b pb-3">
               <Link aria-current={mode === "members" ? "page" : undefined} className={mode !== "integrations" ? "secondary px-3 text-sm text-foreground" : "px-3 inline-flex items-center gap-2 text-muted-foreground hover:text-foreground"} to={`/projects/${projectId}/members`}><Settings size={16} aria-hidden /> Members &amp; settings</Link>
-              <Link aria-current={mode === "integrations" ? "page" : undefined} className={mode === "integrations" ? "primary px-3 text-sm" : "secondary px-3 text-sm text-primary"} to={`/projects/${projectId}/integrations`}><Github size={16} aria-hidden /> GitHub integrations</Link>
+              <Link aria-current={mode === "integrations" ? "page" : undefined} className={mode === "integrations" ? "primary px-3 text-sm" : "secondary px-3 text-sm text-primary"} to={`/projects/${projectId}/integrations`}><GitHubIcon size={16} aria-hidden /> GitHub integrations</Link>
             </nav>
             {mode === "integrations" ? <ProjectGitHubSection key={project.id} projectId={project.id} projectVersion={project.version} isOwner={isOwner} userId={user.id} /> : <>
             <section className="rounded-xl border bg-[var(--muted)] p-4">
@@ -709,7 +710,7 @@ export function ProjectsView({
                 <td className="text-muted-foreground">{p.key}</td>
                 <td><span className="workspace-person"><span className="workspace-mini-avatar" aria-hidden>{p.owner.name.slice(0, 1).toUpperCase()}</span>{p.owner.name}</span></td>
                 <td>{p.memberCount}</td><td className="capitalize">{p.viewerRole}</td>
-                <td><div className="flex flex-wrap gap-3"><Link to={`/projects/${p.id}/members`} className="secondary px-3"><Settings size={15} /> Project settings</Link>{p.viewerRole === "owner" && <Link to={`/projects/${p.id}/integrations`} className="inline-flex items-center gap-1.5 text-primary hover:underline"><Github size={15} aria-hidden /> GitHub</Link>}<Link to={`/projects/${p.id}/issues`} className="workspace-text-action">Open issues ›</Link></div></td>
+                <td><div className="flex flex-wrap gap-3"><Link to={`/projects/${p.id}/members`} className="secondary px-3"><Settings size={15} /> Project settings</Link>{p.viewerRole === "owner" && <Link to={`/projects/${p.id}/integrations`} className="inline-flex items-center gap-1.5 text-primary hover:underline"><GitHubIcon size={15} aria-hidden /> GitHub</Link>}<Link to={`/projects/${p.id}/issues`} className="workspace-text-action">Open issues ›</Link></div></td>
               </tr>
             ))}</tbody>
           </table>

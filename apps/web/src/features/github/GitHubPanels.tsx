@@ -1,9 +1,10 @@
+import { GitHubIcon } from "@/components/GitHubIcon";
 import { Link } from "react-router-dom";
 import { WorkspaceSelect } from "@/components/WorkspaceSelect";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { ExternalLink, Github, GitBranch, RefreshCw, Unplug } from "lucide-react";
+import { ExternalLink, GitBranch, RefreshCw, Unplug } from "lucide-react";
 import { http } from "@/lib/http";
 
 type PullRequestInfo = {
@@ -39,7 +40,7 @@ export function GitHubProjectAction({ projectId, userId }: { projectId: string; 
   const state = connection.isError ? undefined : connection.data?.state;
   const disconnected = state === "disconnected";
   return <Link to={`/projects/${projectId}/integrations`} className={`${disconnected ? "primary" : "secondary"} px-3 text-sm`}>
-    <Github size={16} aria-hidden />
+    <GitHubIcon size={16} aria-hidden />
     <span>{disconnected ? "Connect GitHub" : state === "connected" ? "GitHub connected" : "GitHub integration"}</span>
   </Link>;
 }

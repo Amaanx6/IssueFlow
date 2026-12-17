@@ -25,8 +25,8 @@ function useMotionValueApply(
   apply: (v: number) => void
 ) {
   const applyRef = useRef(apply);
-  applyRef.current = apply;
   useIsoLayoutEffect(() => {
+    applyRef.current = apply;
     applyRef.current(value.get());
   });
   useMotionValueEvent(value, "change", (v) => applyRef.current(v));
@@ -213,7 +213,7 @@ const PieTickSlice = memo(function PieTickSlice({
   useMotionValueApply(grow, apply);
 
   const applyTickRef = useRef(applyTick);
-  applyTickRef.current = applyTick;
+  useIsoLayoutEffect(() => { applyTickRef.current = applyTick; });
   useEffect(() => {
     if (!tickMode) {
       return;
@@ -403,7 +403,7 @@ export function PieTicks({
     DEFAULT_PIE_TICKS_SWEEP_TRANSITION;
   const transitionKey = JSON.stringify(transition);
   const transitionRef = useRef(transition);
-  transitionRef.current = transition;
+  useIsoLayoutEffect(() => { transitionRef.current = transition; });
 
   useEffect(() => {
     if (instant) {

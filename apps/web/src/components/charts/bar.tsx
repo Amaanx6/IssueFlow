@@ -662,15 +662,14 @@ const BarInner = memo(function BarInner({
       const baseX = basePos ?? zeroX;
       const baseY = basePos ?? zeroY;
 
-      let x = 0;
-      let y = 0;
+      let x: number;
+      let y: number;
       let barHeight: number;
       let barW: number;
 
       if (isHorizontal) {
         // Horizontal bars: category on y-axis, value on x-axis
         const valuePos = scale(value) ?? 0;
-        barW = valuePos; // Width is the value position (grows from left)
         barHeight = barWidth;
 
         if (stacked && stackOffsets) {

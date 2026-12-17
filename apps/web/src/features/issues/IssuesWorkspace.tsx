@@ -906,14 +906,6 @@ export function IssuesWorkspace({
 
   const [unreadOnly, setUnreadOnly] = useState(false);
 
-  function closeDrawerSafely() {
-    if (drawerDirty) setDiscardPrompt(true);
-    else {
-      setDrawerIssueId(null);
-      setDiscardPrompt(false);
-    }
-  }
-
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {

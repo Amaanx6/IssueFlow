@@ -1,3 +1,4 @@
+import { GitHubIcon } from "@/components/GitHubIcon";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
@@ -6,7 +7,6 @@ import {
   ChevronsUpDown,
   CheckSquare,
   FolderKanban,
-  Github,
   LayoutGrid,
   LogOut,
   Settings,
@@ -50,7 +50,7 @@ export function WorkspaceShell({
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  useEffect(() => { if (!searchOpen) setSearchQuery(""); }, [searchOpen]);
+
 
   const recentQuery = useQuery<ProjectSummary[]>({
     queryKey: ["projects", user.id, "recent"],
@@ -99,12 +99,13 @@ export function WorkspaceShell({
     function onKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setSearchQuery("");
         setSearchOpen((prev) => !prev);
         return;
       }
       if (e.key === "Escape") {
         setNavOpen(false);
-        setSearchOpen(false);
+        setSearchOpen(false); setSearchQuery("");
         setAccountOpen(false);
       }
     }
@@ -199,7 +200,7 @@ export function WorkspaceShell({
             )}
           </Link>
           <Link to={githubTarget} onClick={() => setNavOpen(false)} className={`${navClass(pathname.endsWith("/integrations"))} text-primary`} aria-current={pathname.endsWith("/integrations") ? "page" : undefined}>
-            <Github size={16} aria-hidden className="text-primary" /> <span>GitHub integrations</span>
+            <GitHubIcon size={16} aria-hidden className="text-primary" /> <span>GitHub integrations</span>
           </Link>
         </nav>
         {recentQuery.data && recentQuery.data.length > 0 && (
@@ -278,7 +279,7 @@ export function WorkspaceShell({
           links[index < 0 ? (e.key === "ArrowDown" ? 0 : links.length - 1) : (index + (e.key === "ArrowDown" ? 1 : -1) + links.length) % links.length]?.focus();
         } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) { e.preventDefault(); links[0]?.click(); }
       }}
-      className="workspace-search-overlay fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-16" onClick={e => { if (e.target === e.currentTarget) setSearchOpen(false); }}
+      className="workspace-search-overlay fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 pt-16" onClick={e => { if (e.target === e.currentTarget) setSearchOpen(false); setSearchQuery(""); }}
     >
       <div className="w-full max-w-xl rounded-xl border bg-[var(--raised)] p-4 text-foreground shadow-xl">
         <div className="flex items-center gap-2 border-b pb-3">
@@ -293,7 +294,7 @@ export function WorkspaceShell({
           />
           <button
             type="button"
-            onClick={() => setSearchOpen(false)}
+            onClick={() => { setSearchOpen(false); setSearchQuery(""); }}
             aria-label="Close search"
             className="grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-[var(--interactive)] hover:text-foreground"
           >
@@ -327,7 +328,7 @@ export function WorkspaceShell({
                       <li key={p.id}>
                         <Link
                           to={`/projects/${p.id}/issues`}
-                          onClick={() => setSearchOpen(false)}
+                          onClick={() => { setSearchOpen(false); setSearchQuery(""); }}
                           className="flex min-h-10 items-center justify-between px-1 py-1.5 hover:underline"
                         >
                           <span className="font-medium">{p.name}</span>
@@ -354,7 +355,7 @@ export function WorkspaceShell({
                       <li key={item.id}>
                         <Link
                           to={`/issues/${item.id}`}
-                          onClick={() => setSearchOpen(false)}
+                          onClick={() => { setSearchOpen(false); setSearchQuery(""); }}
                           className="flex min-h-10 items-center justify-between gap-2 px-1 py-1.5 hover:underline"
                         >
                           <span className="truncate">

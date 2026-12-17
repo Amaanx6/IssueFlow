@@ -459,7 +459,7 @@ const ChartTooltipInner = memo(function ChartTooltipInner({
       }
     }
     return rows;
-  }, [tooltipData, lines, tooltipBands, rowsRenderer, nearestPointHover]);
+  }, [tooltipData, lines, tooltipBands, rowsRenderer]);
 
   // One dot per band edge (deduped; edges shared with a `<Line>` use its dot).
   const bandDots = useMemo(() => {
@@ -778,7 +778,7 @@ function DatePillTrackerInner({
   // biome-ignore lint/correctness/useExhaustiveDependencies: we need to jump the animatedX when the visible prop changes
   useEffect(() => {
     animatedX.set(xWithMargin);
-  }, [animatedX, visible]);
+  }, [animatedX, visible, xWithMargin]);
 
   return (
     <m.div
