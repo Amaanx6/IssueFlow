@@ -217,6 +217,18 @@ it("syncs issues bidirectionally, keeps PR merges from closing, handles complete
       .expect(201)
   ).body.data;
 
+  const issue = (
+    await request(app)
+      .post(`/api/projects/${project.id}/issues`)
+      .set({
+        Cookie: ownerCookie,
+        Origin: "http://localhost:5173",
+        "X-IssueFlow-Request": "1",
+      })
+      .send({ title: "Sync me", priority: "high", assigneeId: ownerId })
+      .expect(201)
+  ).body.data;
+
   const conn = await new ctx.githubConnections({
     projectId: project.id,
     actorId: ownerId,
@@ -234,17 +246,14 @@ it("syncs issues bidirectionally, keeps PR merges from closing, handles complete
     connectedAt: new Date(Date.now() - 1000),
   }).save();
 
-  const issue = (
-    await request(app)
-      .post(`/api/projects/${project.id}/issues`)
-      .set({
-        Cookie: ownerCookie,
-        Origin: "http://localhost:5173",
-        "X-IssueFlow-Request": "1",
-      })
-      .send({ title: "Sync me", priority: "high", assigneeId: ownerId })
-      .expect(201)
-  ).body.data;
+  await new ctx.githubOperations({
+    dedupeKey: `test-outbound:${issue.id}`,
+    connectionId: conn._id,
+    generation: conn.generation,
+    issueId: issue.id,
+    sourceVersion: issue.version,
+    kind: "outbound",
+  }).save();
 
   await runGithub(ctx, github);
   const link = await ctx.githubLinks.findOne({

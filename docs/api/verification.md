@@ -31,6 +31,6 @@
 
 ## Verification Status & Known Limitations
 
-- **Local execution status:** Pending local run after applying `phase-3.6-3.7.patch`. Record the tested commit hash and command outputs below after running `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:integration`, and `pnpm build`.
+- **Local execution status:** Pending local run after applying `github-sync-and-api-contract-clean.patch`. Record the tested commit hash and command outputs below after running `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:integration`, and `pnpm build`.
 - **Live GitHub sandbox round trip:** Fixture-based integration tests (`apps/api/test/github.integration.ts`) cover signature validation, worker auth, delivery deduplication, bidirectional sync, PR merge non-closure, completed closure, and installation revocation. Live GitHub App round-trip verification requires authorized sandbox credentials (`GITHUB_APP_ID`, `GITHUB_TEST_INSTALLATION_ID`, `GITHUB_TEST_REPOSITORY_ID`).
 - **Approved deferrals:** None.

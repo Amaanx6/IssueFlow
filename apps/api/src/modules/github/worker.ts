@@ -108,7 +108,7 @@ await new ctx.githubOperations({dedupeKey:"remote:"+op._id,connectionId:c._id,ge
 const mapping=local.assigneeId?c.mappings.find(m=>String(m.userId)===local.assigneeId):undefined;
 if(local.assigneeId&&!mapping)throw new ProviderError(409);
 const p=await ctx.projects.findById(c.projectId);if(!p||p.state!=="active"||(local.assigneeId&&!participant(p,local.assigneeId)))throw new ProviderError(410);
-const priorityLabels=c.priorityLabels?.toObject?.()??c.priorityLabels;
+const priorityLabels=c.priorityLabels;
 const selected=priorityLabels?.[local.priority as "low"|"medium"|"high"|"urgent"];
 const unmanaged=(remote?.labels??[]).map(l=>l.name).filter(l=>!Object.values(priorityLabels??{}).includes(l));
 await valid(ctx,c,leaseId);
