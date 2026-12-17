@@ -161,6 +161,33 @@ export function dashboardRoutes(ctx: Context): Router {
     });
     res.json({ data: { ...data, unreadCount: unread[0]?.total ?? 0 } });
   });
+  router.get("/dashboard/analytics", async (req, res) => {
+    const { days } = parse(z.strictObject({ days: z.coerce.number().int().min(7).max(90).default(30) }), req.query);
+    const now = new Date();
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - days + 1));
+    const projects = await ctx.projects.find({ ...membership(req.user!.id), state: "active" }).select("_id name");
+    const ids = projects.map((p) => p._id);
+    const [events, workload, progress] = await Promise.all([
+      ctx.activities.aggregate([
+        { $match: { projectId: { $in: ids }, issueId: { $ne: null }, createdAt: { $gte: start, $lte: now }, $or: [{ action: "created" }, { action: "updated", changes: { $elemMatch: { field: "status", new: "done" } } }] } },
+        { $group: { _id: { date: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "UTC" } }, action: "$action" }, count: { $sum: 1 } } },
+      ]),
+      ctx.issues.aggregate([
+        { $match: { projectId: { $in: ids }, deletedAt: null, status: { $ne: "done" } } },
+        { $group: { _id: "$assigneeId", count: { $sum: 1 } } },
+      ]),
+      ctx.issues.aggregate([
+        { $match: { projectId: { $in: ids }, deletedAt: null } },
+        { $group: { _id: "$projectId", total: { $sum: 1 }, done: { $sum: { $cond: [{ $eq: ["$status", "done"] }, 1, 0] } } } },
+      ]),
+    ]);
+    const trend = Array.from({ length: days }, (_, i) => {
+      const date = new Date(start.getTime() + i * 86400000).toISOString().slice(0, 10);
+      return { date, created: events.find((e) => e._id.date === date && e._id.action === "created")?.count ?? 0, completed: events.find((e) => e._id.date === date && e._id.action === "updated")?.count ?? 0 };
+    });
+    const people = await ctx.users.find({ _id: { $in: workload.filter((w) => w._id).map((w) => w._id) } }).select("name");
+    res.json({ data: { trend, workload: workload.map((w) => ({ assigneeId: w._id ? String(w._id) : null, name: w._id ? people.find((p) => String(p._id) === String(w._id))?.name ?? "Unknown member" : "Unassigned", count: w.count })), projects: projects.map((p) => { const row = progress.find((r) => String(r._id) === String(p._id)); return { id: String(p._id), name: p.name, total: row?.total ?? 0, done: row?.done ?? 0 }; }) } });
+  });
   router.get("/search", async (req, res) => {
     const { q } = parse(
         z.strictObject({ q: z.string().trim().max(80).default("") }),

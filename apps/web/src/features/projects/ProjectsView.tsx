@@ -233,7 +233,7 @@ export function ProjectsView({
       setSearchParams(searchParams, { replace: true });
       await client.invalidateQueries({ queryKey: ["projects", user.id] });
       await client.invalidateQueries({ queryKey: ["dashboard", user.id] });
-      navigate(`/projects/${created.id}/issues`);
+      navigate(`/projects/${created.id}/members`);
     },
     onError: (err) => {
       if (isAxiosError(err)) {
@@ -279,8 +279,13 @@ export function ProjectsView({
           );
           return;
         }
-        if (status === 409 || code === "MEMBER_EXISTS") {
+        if (code === "MEMBER_EXISTS") {
           setMemberError("That account is already on this project.");
+          return;
+        }
+        if (status === 409) {
+          void detailQuery.refetch();
+          setMemberError("Project membership changed. Review the refreshed roster and try again.");
           return;
         }
         if (status === 429) {
@@ -512,9 +517,10 @@ export function ProjectsView({
             <section className="rounded-xl border bg-[var(--muted)] p-4">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">
-                  Roster ({project.memberCount})
+                  Project members ({project.memberCount})
                 </h2>
               </div>
+              <p className="mb-3 text-sm text-muted-foreground">Add registered teammates by email so they can access this project and receive issue assignments.</p>
               <ul className="divide-y">
                 {project.members.map((m) => (
                   <li
@@ -666,7 +672,7 @@ export function ProjectsView({
                 <td className="text-muted-foreground">{p.key}</td>
                 <td><span className="workspace-person"><span className="workspace-mini-avatar" aria-hidden>{p.owner.name.slice(0, 1).toUpperCase()}</span>{p.owner.name}</span></td>
                 <td>{p.memberCount}</td><td className="capitalize">{p.viewerRole}</td>
-                <td><Link to={`/projects/${p.id}/issues`} className="workspace-text-action">Open issues ›</Link></td>
+                <td><div className="flex flex-wrap gap-3"><Link to={`/projects/${p.id}/members`} className="workspace-text-action">Members</Link><Link to={`/projects/${p.id}/issues`} className="workspace-text-action">Open issues ›</Link></div></td>
               </tr>
             ))}</tbody>
           </table>
