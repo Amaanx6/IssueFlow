@@ -1,104 +1,265 @@
 # IssueFlow
 
-IssueFlow is an issue tracker in development for small software teams. It is designed to answer three questions about a bug or task — who owns it, what state it is in, and who changed it.
+**A focused issue-tracking and project collaboration platform for software teams.**
 
-A **project** is the intended boundary for a team's work. Its owner manages membership, and members share access to its issues. Each issue belongs to one project, has at most one assignee, and moves through **To do**, **In progress** and **Done**.
+IssueFlow brings projects, issues, ownership, priorities and progress into a single workspace. It is designed for teams that need a straightforward way to manage development work without the complexity of a large enterprise project management system.
 
-**What works today** — You can create an account, sign in, refresh the page without losing your session, sign out across devices and check service availability. Project management, issue tracking, the board and the dashboard are specified in the [product requirements](PROJECT_REQUIREMENTS.md) and are not available in this build.
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black) ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white) ![Express](https://img.shields.io/badge/Express-000000?logo=express) ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white) ![pnpm](https://img.shields.io/badge/pnpm-F69220?logo=pnpm&logoColor=white) ![Turborepo](https://img.shields.io/badge/Turborepo-000000?logo=turborepo) ![Vercel](https://img.shields.io/badge/Deployment-Vercel-000000?logo=vercel)
 
-[Run locally](#run-locally) · [Try the app](#try-the-app) · [Architecture](#architecture) · [Verification](#verification)
+## Overview
 
+IssueFlow is a full-stack MERN application developed for the Frigga Cloud Labs Software Developer Intern assessment. The project emphasizes maintainable architecture, reliable persistence, secure access control, accessible interfaces and independently verified development workflows.
 
+The intended workflow is simple: create a project, add teammates, report an issue, assign ownership, track progress and review changes.
 
-## Run locally
+## Development status
 
-Use Node.js **24.22.2**, pnpm **11.25.0** and either MongoDB Atlas or a local MongoDB replica set. Run these commands from PowerShell for a fresh checkout.
+The foundation phase has been completed according to the latest development report. The remaining capabilities below describe the target product, not a claim that they have already shipped.
 
-```powershell
-git clone https://github.com/Amaanx6/IssueFlow.git
-Set-Location IssueFlow
-pnpm install --frozen-lockfile
-Copy-Item apps/api/.env.example apps/api/.env
-```
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 1 | Monorepo, API, frontend and MongoDB foundation | Complete (reported) |
+| 2 | Account lifecycle and authentication | Pending verification |
+| 3 | Projects and membership | Planned |
+| 4 | Issue management and activity | Planned |
+| 5 | Kanban, dashboard and UI refinement | Planned |
+| 6 | End-to-end testing and production deployment | Planned |
 
-Edit the ignored `apps/api/.env` file. If you already have this file, keep your existing settings.
+## Product capabilities
 
-| Variable | Local setting |
+- **Account lifecycle:** registration, login, logout, session restoration and protected routes.
+- **Project management:** create projects, manage project details and control team membership.
+- **Issue tracking:** create, edit, assign and prioritize issues with project-scoped identifiers, descriptions and due dates.
+- **Issue views:** searchable, filterable and paginated lists, plus a personal assigned-issues view.
+- **Kanban:** move issues between workflow states with optimistic updates and rollback on failure.
+- **Dashboard:** project progress, assigned work, overdue issues and recent activity derived from persisted records.
+- **Collaboration:** issue comments and activity history showing relevant changes and their authors.
+- **Responsive interface:** accessible forms, keyboard navigation and meaningful loading, empty and error states.
+
+## Technology stack
+
+| Layer | Technology |
 | --- | --- |
-| `NODE_ENV` | `development` |
-| `PORT` | `4000` |
-| `WEB_ORIGIN` | `http://localhost:5173` |
-| `MONGODB_URI` | Private connection string with `issueflow` as the database name |
-| `MONGODB_TEST_URI` | Separate URI targeting `issueflow_test`, required only for integration tests |
-| `JWT_SECRET` | A private, randomly generated value of at least 64 characters |
-
-For a fresh setup, this command fills the blank secret in the example copy without printing it or replacing an existing value.
-
-```powershell
-node -e "const fs=require('node:fs'),p='apps/api/.env'; fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/^JWT_SECRET=$/m,'JWT_SECRET='+require('node:crypto').randomBytes(64).toString('hex')))"
-pnpm dev
-```
-
-Open [localhost:5173](http://localhost:5173). Restart the development process after editing the environment file. Keep credentials out of Git and browser configuration.
-
-## Try the app
-
-1. Open [System status](http://localhost:5173/status). **Online** means Express is reachable. **Ready** means MongoDB answered a ping. If the database is unavailable, check the URI and network access, then select **Retry**.
-2. [Create an account](http://localhost:5173/register) with a display name, email and password. Passwords require at least 12 characters and may use at most 72 UTF-8 bytes.
-3. Refresh the welcome screen. The browser sends the session cookie automatically, and the API returns your name and email.
-4. Select **Sign out of all devices**. Refreshing a previously signed-in tab now takes you to [Sign in](http://localhost:5173/login).
-
-Email ownership is not verified. Use a test account and non-sensitive information. Password recovery and automatic session renewal are unavailable.
+| Frontend | React 19, Vite, TypeScript |
+| UI | Tailwind CSS, shadcn/ui, Lucide React |
+| Routing | React Router |
+| Server state | TanStack Query, Axios |
+| Forms and validation | React Hook Form, Zod |
+| Board interactions | dnd-kit |
+| Backend | Node.js, Express, TypeScript |
+| Database | MongoDB Atlas, Mongoose |
+| Authentication | JWT, HttpOnly cookies, bcryptjs |
+| Tooling | Turborepo, pnpm workspaces |
+| Testing | Vitest, Supertest; browser workflow tests planned |
+| Deployment target | Vercel |
 
 ## Architecture
 
-The React client calls relative `/api` URLs. Vite proxies those requests to Express on port 4000 in development. In production, the browser and API share one HTTPS origin.
+```mermaid
+flowchart TD
+    U[Browser] --> W[React and Vite]
+    W --> Q[TanStack Query and Axios]
+    Q -->|REST /api| A[Express API on Node.js]
+    A --> M[Authentication, authorization and validation]
+    M --> S[Application services]
+    S --> D[Mongoose]
+    D --> DB[(MongoDB Atlas)]
+    SH[Shared schemas and types] -.-> W
+    SH -.-> A
+```
 
-| Location | Responsibilities |
+The frontend and backend remain separate applications within a pnpm workspace. Turborepo coordinates development, builds and quality checks. Shared contracts reduce duplication while server-side validation remains authoritative.
+
+The API separates HTTP concerns from business logic and persistence. Express application initialization is separate from the local listener so the backend can be adapted to Vercel's serverless runtime without changing domain logic.
+
+### Repository layout
+
+Target structure (verify against the current checkout before editing paths):
+
+```text
+issueflow/
+├── apps/
+│   ├── web/                 # React application
+│   │   └── src/
+│   │       ├── app/
+│   │       ├── components/
+│   │       ├── features/
+│   │       ├── hooks/
+│   │       └── lib/
+│   └── api/                 # Express application
+│       └── src/
+│           ├── config/
+│           ├── middleware/
+│           ├── modules/
+│           ├── models/
+│           ├── app.ts
+│           └── server.ts
+├── packages/
+│   ├── shared/              # Shared validation and types
+│   ├── typescript-config/
+│   └── eslint-config/
+├── docs/
+│   └── code0-usage.md
+├── PROJECT_REQUIREMENTS.md
+├── AGENTS.md
+├── pnpm-workspace.yaml
+├── pnpm-lock.yaml
+├── turbo.json
+└── package.json
+```
+
+## Getting started
+
+### Prerequisites
+
+- Node.js version compatible with the repository's engine configuration.
+- pnpm version specified by the root `packageManager` field.
+- A MongoDB Atlas cluster or compatible local replica set.
+- Git.
+
+Clone the repository using its GitHub clone URL, enter the repository directory and install dependencies:
+
+```bash
+pnpm install --frozen-lockfile
+```
+
+### Environment configuration
+
+Copy the checked-in environment example files to their corresponding local environment files. Use the actual paths and variable names defined in the repository. The planned configuration includes:
+
+| Variable | Purpose |
 | --- | --- |
-| [apps/web](apps/web) | React 19, Vite, React Router, Tailwind CSS, React Hook Form, TanStack Query and Axios |
-| [apps/api](apps/api) | Express 5 routes, authentication, shared rate limits, Mongoose and MongoDB |
-| [packages/shared](packages/shared) | Browser-safe TypeScript contracts and Zod schemas used by both apps |
-| [packages/typescript-config](packages/typescript-config) and [packages/eslint-config](packages/eslint-config) | Shared compiler and lint settings |
+| `MONGODB_URI` | Application database connection; select `issueflow` |
+| `MONGODB_TEST_URI` | Isolated integration-test database; select `issueflow_test` |
+| `JWT_SECRET` | High-entropy signing secret for authentication |
+| `WEB_ORIGIN` | Trusted frontend origin |
+| `NODE_ENV` | Runtime environment |
+| `PORT` | Local API port, normally 4000 |
 
-pnpm manages the workspaces and lockfile. Turborepo builds shared contracts before their consumers and runs the development watchers together.
+Generate a local signing secret when authentication is configured:
 
-### Account and service endpoints
+```bash
+node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
+```
 
-| Method | Path | Behavior |
+Never commit real credentials. Keep database and authentication secrets exclusively on the server. Do not prefix secrets with `VITE_`.
+
+### Run locally
+
+```bash
+pnpm dev
+```
+
+| Service | Local URL |
+| --- | --- |
+| Web application | http://localhost:5173 |
+| Express API | http://localhost:4000 |
+| API health | http://localhost:4000/api/health |
+
+Vite proxies `/api` requests to the local Express server. The latest foundation report confirms Atlas authentication, database ping, replica-set availability, API health and readiness, and proxy connectivity.
+
+## Data model
+
+The planned domain model uses MongoDB references and project-scoped access checks.
+
+| Collection | Responsibility |
+| --- | --- |
+| Users | Account identity and password hashes |
+| Projects | Project metadata, ownership and membership |
+| Issues | Project-scoped work items, assignment, priority and status |
+| Comments | Issue discussion and authorship |
+| Activity | Audit records for meaningful issue changes |
+
+```mermaid
+erDiagram
+    USER ||--o{ PROJECT : owns
+    PROJECT ||--o{ ISSUE : contains
+    USER o|--o{ ISSUE : assigned_to
+    USER ||--o{ ISSUE : reports
+    ISSUE ||--o{ COMMENT : has
+    USER ||--o{ COMMENT : writes
+    ISSUE ||--o{ ACTIVITY : records
+    USER ||--o{ ACTIVITY : performs
+```
+
+Unique indexes protect email addresses and project-scoped issue identifiers. Issue number allocation must be concurrency-safe. Where issue changes and audit records must succeed together, use MongoDB transactions on a replica set.
+
+## API reference
+
+The following is the planned REST contract. Consult the implemented routes and `PROJECT_REQUIREMENTS.md` for the final endpoint names and payloads.
+
+| Method | Endpoint | Purpose |
 | --- | --- | --- |
-| GET | `/api/health` | Reports API liveness and observed database state |
-| GET | `/api/ready` | Returns 200 after a database ping or 503 during an outage |
-| POST | `/api/auth/register` | Creates an account, starts a session and rejects duplicate normalized emails |
-| POST | `/api/auth/login` | Checks credentials and issues a session cookie |
-| GET | `/api/auth/me` | Returns the current account or 401 for a missing, expired or revoked session |
-| POST | `/api/auth/logout` | Revokes the current session version, clears the cookie and returns 204 |
+| GET | `/api/health` | Application health |
+| POST | `/api/auth/register` | Register an account |
+| POST | `/api/auth/login` | Authenticate |
+| POST | `/api/auth/logout` | End session |
+| GET | `/api/auth/me` | Current account |
+| GET | `/api/projects` | List accessible projects |
+| POST | `/api/projects` | Create project |
+| GET | `/api/projects/:id` | Project details |
+| PATCH | `/api/projects/:id` | Update project |
+| POST | `/api/projects/:id/members` | Manage membership |
+| GET | `/api/projects/:id/issues` | List and filter issues |
+| POST | `/api/projects/:id/issues` | Create issue |
+| GET | `/api/issues/:id` | Issue details |
+| PATCH | `/api/issues/:id` | Update issue |
+| DELETE | `/api/issues/:id` | Delete issue |
+| GET | `/api/issues/:id/activity` | Issue activity |
+| POST | `/api/issues/:id/comments` | Add comment |
+| GET | `/api/dashboard` | Dashboard metrics |
 
-The API hashes passwords with bcrypt at cost 12. It stores a signed, one-hour JWT in a host-only HttpOnly cookie with SameSite=Lax and Secure in production. Each authenticated request checks the token against the user's stored session version. Signing out increments that version, invalidating older cookies across devices.
+The API should return consistent JSON errors, validate identifiers and request payloads, and enforce project membership independently of frontend visibility. Use bounded pagination and allowlisted filters.
 
-Browser mutations require the configured origin and `X-IssueFlow-Request: 1`. Registration and login use MongoDB-backed rate limits shared across server instances.
+## Security and reliability
 
-## Verification
+Implementation requirements include password hashing, secure cookie settings, CSRF protection for cookie-authenticated mutations, session expiry and invalidation, rate limiting, server-side authorization and centralized error handling. Production errors must not disclose secrets or stack traces.
 
-Run from the repository root. Integration tests require a writable replica set and a separate `issueflow_test` database. They use unique collections per run and clean up only those collections.
+Project isolation is a core acceptance criterion: changing an issue or project identifier must never grant access to another team's data. Assignment must be restricted to eligible project members. Concurrent edits must not silently overwrite newer changes. Failed optimistic updates must restore the previous interface state and provide actionable feedback.
 
-| Command | Verified result |
-| --- | --- |
-| `pnpm install --frozen-lockfile` | Reproducible install passed |
-| `pnpm lint` | Passed |
-| `pnpm typecheck` | Passed |
-| `pnpm test` | 7 unit and proxy tests passed |
-| `pnpm test:integration` | 8 Atlas integration tests passed |
-| `pnpm build` | Shared contracts, API and web client built successfully |
+## UI and design system
 
-Chromium checks covered registration, duplicate email rejection, incorrect passwords, session restoration, network recovery, sign-out and rejected cookie replay. Both account forms were checked for horizontal overflow at 360, 390, 768 and 1440 px.
+IssueFlow targets a compact, developer-focused interface with neutral surfaces, clear typography, restrained accents and consistent component states. The planned public landing page introduces the product; authenticated navigation connects Overview, My Issues, Projects, project issue lists, boards and team management.
 
-### Production configuration
+The Google Stitch design specification provides screen-level references. Approved designs should be translated into reusable tokens and components rather than copied as isolated static pages. Design examples are illustrative; live dashboards must use real API data.
 
-For a standalone Node host, set `NODE_ENV=production`, an exact HTTPS `WEB_ORIGIN`, `MONGODB_URI` targeting `issueflow`, a private `JWT_SECRET` and the host's `PORT`. Run `pnpm build` followed by `pnpm start`.
+## Testing and quality checks
 
-The [Vercel configuration](vercel.json) serves the built client and routes API traffic to the [Express function](api/index.mjs). The function reuses MongoDB connections across warm requests. Git-triggered deployments are disabled. Hosted Vercel behavior has not been verified.
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
 
-### Development evidence
+The latest reported Phase 1 results are: frozen-lockfile installation, lint, type checking, production build and responsive browser checks passed; 5 of 5 foundation tests passed. These results are historical development reports, not a fresh test run for this README.
 
-[Code0 activity A](docs/code0-usage.md) contributed JWT verification, current-account lookup and logout invalidation in [pull request #1](https://github.com/Amaanx6/IssueFlow/pull/1). Independent integration tests checked expired, malformed and revoked sessions.
+Subsequent test coverage should include account registration and duplicate email rejection, login and session expiry, cross-project access denial, invalid assignments, issue creation and filtering, concurrency conflicts, board rollback and production route refreshes. Integration tests must use an isolated test database and never delete application data.
+
+## Production deployment
+
+Vercel is the intended deployment platform. The preferred architecture serves the Vite frontend and Express API through same-origin `/api` routes, with MongoDB Atlas providing persistent storage.
+
+1. Import the GitHub repository into Vercel.
+2. Configure the monorepo build and function entry points according to the checked-in deployment configuration.
+3. Set server-side environment variables in Vercel, using separate preview and production data where appropriate.
+4. Verify the SPA fallback does not intercept API requests.
+5. Deploy and verify health, readiness, registration, login, session cookies, issue persistence and direct navigation to protected routes.
+
+Reuse MongoDB connections across warm function invocations. Do not depend on local filesystem persistence, persistent background processes or in-memory session state.
+
+A public deployment URL will be added after successful deployment and smoke testing.
+
+## Code0 development evidence
+
+The assessment requires genuine use of Frigga's Code0 VS Code extension. The intended evidence log is `docs/code0-usage.md`. Each completed activity should record the objective, actual prompt, relevant files, assistance received, accepted or rejected suggestions, independent verification and observed results.
+
+Planned activities include session middleware, project authorization, issue filtering, genuine debugging and test review. Only completed interactions should be presented as evidence; no Code0 usage is claimed here without a verified record.
+
+## Screenshots and demonstration
+
+Add screenshots of the actual running application after the relevant features are complete: landing page, project issue list, issue details, Kanban board and mobile layout. Add a public demo URL and walkthrough when available. Do not substitute design mockups for implementation evidence.
+
+## License
+
+No license is asserted by this draft. Refer to the repository's actual license file, if present.
