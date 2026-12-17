@@ -1,9 +1,7 @@
 import { motion } from "motion/react";
 import { Brand } from "@/components/Brand";
 import Loader from "@/components/kokonutui/loader";
-
 import { reveal } from "@/lib/motion";
-
 import { useState } from "react";
 import {
   Link,
@@ -16,20 +14,20 @@ import {
 import { ArrowLeft, LogOut } from "lucide-react";
 import { Connectivity } from "@/Connectivity";
 import { DashboardOverview } from "@/features/dashboard/DashboardOverview";
+import { ProjectsView } from "@/features/projects/ProjectsView";
 import { AuthForm } from "@/features/auth/AuthForm";
 import { useSession } from "@/features/auth/session";
 import { http } from "@/lib/http";
 
-function AccountRoute({
-  signup = false,
-  home = false,
+function ProtectedRoute({
+  view,
 }: {
-  signup?: boolean;
-  home?: boolean;
+  view: "overview" | "projects" | "project-members";
 }) {
   const navigate = useNavigate();
   const { query, replace } = useSession();
   const [logout, setLogout] = useState<"pending" | "failed">();
+
   async function signOut() {
     setLogout("pending");
     try {
@@ -40,12 +38,13 @@ function AccountRoute({
       setLogout("failed");
     }
   }
+
   if (query.isPending || (!query.data && query.isFetching))
-    return <Loader title="Checking your session…" subtitle="" size="sm" />;
+    return <Loader title="Checking your session..." subtitle="" size="sm" />;
   if (query.isError && !query.data)
     return (
       <section>
-        <h1>Couldn’t check your session</h1>
+        <h1>Couldn&apos;t check your session</h1>
         <p className="my-4">Check your connection and try again.</p>
         <button
           className="primary"
@@ -56,24 +55,58 @@ function AccountRoute({
         </button>
       </section>
     );
-  if (!query.data)
-    return home ? (
-      <Navigate to="/login" replace />
-    ) : (
-      <AuthForm key={String(signup)} signup={signup} done={replace} />
+  if (!query.data) return <Navigate to="/login" replace />;
+
+  if (view === "overview") {
+    return (
+      <DashboardOverview
+        user={query.data}
+        signingOut={logout === "pending"}
+        logoutFailed={logout === "failed"}
+        onSignOut={signOut}
+      />
     );
-  if (!home) return <Navigate to="/dashboard" replace />;
+  }
+
   return (
-    <DashboardOverview
+    <ProjectsView
       user={query.data}
+      mode={view === "project-members" ? "members" : "directory"}
       signingOut={logout === "pending"}
       logoutFailed={logout === "failed"}
       onSignOut={signOut}
     />
   );
 }
+
+function AuthRoute({ signup = false }: { signup?: boolean }) {
+  const { query, replace } = useSession();
+  if (query.isPending || (!query.data && query.isFetching))
+    return <Loader title="Checking your session..." subtitle="" size="sm" />;
+  if (query.data) return <Navigate to="/dashboard" replace />;
+  return <AuthForm key={String(signup)} signup={signup} done={replace} />;
+}
+
 export default function AccountPages() {
   const { pathname } = useLocation();
+  const isWorkspace =
+    pathname === "/dashboard" ||
+    pathname === "/projects" ||
+    /^\/projects\/[^/]+\/members$/.test(pathname);
+
+  if (isWorkspace) {
+    return (
+      <Routes>
+        <Route path="/dashboard" element={<ProtectedRoute view="overview" />} />
+        <Route path="/projects" element={<ProtectedRoute view="projects" />} />
+        <Route
+          path="/projects/:projectId/members"
+          element={<ProtectedRoute view="project-members" />}
+        />
+      </Routes>
+    );
+  }
+
   return (
     <main className="min-h-dvh grid place-items-center px-4 py-8">
       <motion.div
@@ -85,21 +118,18 @@ export default function AccountPages() {
           <Brand />
         </Link>
         <Routes>
-          <Route path="/dashboard" element={<AccountRoute home />} />
-          <Route path="/login" element={<AccountRoute />} />
-          <Route path="/register" element={<AccountRoute signup />} />
+          <Route path="/login" element={<AuthRoute />} />
+          <Route path="/register" element={<AuthRoute signup />} />
           <Route path="/status" element={<Connectivity />} />
           <Route path="*" element={<h1>Page not found</h1>} />
         </Routes>
-        {pathname !== "/dashboard" && (
-          <Link
-            className="flex items-center justify-center gap-2 min-h-11 mt-4 text-muted-foreground hover:text-foreground"
-            to="/"
-          >
-            <ArrowLeft size={16} />
-            Back to home
-          </Link>
-        )}
+        <Link
+          className="flex items-center justify-center gap-2 min-h-11 mt-4 text-muted-foreground hover:text-foreground"
+          to="/"
+        >
+          <ArrowLeft size={16} />
+          Back to home
+        </Link>
       </motion.div>
     </main>
   );

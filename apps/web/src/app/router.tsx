@@ -12,7 +12,7 @@ export function Router() {
   }, [pathname, hash]);
   return (
     <MotionConfig reducedMotion="user">
-      <Suspense fallback={<p role="status">Loading…</p>}>
+      <Suspense fallback={<p role="status">Loading...</p>}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/overview" element={<Navigate to="/dashboard" replace />} />
