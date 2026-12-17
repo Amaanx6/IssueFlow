@@ -1,0 +1,22 @@
+name: IssueFlow GitHub synchronization
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: issueflow-github-sync
+  cancel-in-progress: false
+jobs:
+  synchronize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Process synchronization queue
+        env:
+          WORKER_SECRET: ${{ secrets.ISSUEFLOW_GITHUB_WORKER_SECRET }}
+        run: |
+          test -n "$WORKER_SECRET"
+          curl --fail --silent --show-error --max-time 240 -X POST \
+            -H "Authorization: Bearer $WORKER_SECRET" \
+            https://issueflow.mubashirbuilds.me/api/github/worker

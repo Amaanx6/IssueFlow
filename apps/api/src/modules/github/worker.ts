@@ -7,6 +7,7 @@ import {transaction} from "../../config/transaction.js";
 import {event} from "../events.js";
 import {participant} from "../projects/access.js";
 import {guardProject} from "../issues/service.js";
+import {enqueueIssue} from "./queue.js";
 import {issueInput} from "@issueflow/shared";
 type Connection=InstanceType<Context["githubConnections"]>;
 type Operation=InstanceType<Context["githubOperations"]>;
@@ -18,7 +19,7 @@ const priorities=Object.entries(c.priorityLabels??{}).filter(([key,label])=>["lo
 if(priorities.length>1||r.assignees.length>1)throw new ProviderError(409);
 const mapping=r.assignees[0]?c.mappings.find(m=>m.githubId===String(r.assignees[0]!.id)):undefined;
 if(r.assignees.length&&!mapping)throw new ProviderError(409);
-return {title:r.title,description:strip(r.body),status:r.state==="closed"?(r.state_reason==="completed"?"done":previous?.status??"todo"):(previous?.status==="in_progress"?"in_progress":"todo"),priority:priorities[0]??previous?.priority??"medium",assigneeId:mapping?String(mapping.userId):null};
+return {title:r.title,description:strip(r.body),status:r.state==="closed"?(r.state_reason==="completed"?"done":previous?.status??"todo"):(previous?.status==="in_progress"?"in_progress":"todo"),priority:priorities[0]??previous?.priority??"medium",assigneeId:mapping?String(mapping.userId):previous?.assigneeId&&!c.mappings.some(m=>String(m.userId)===previous.assigneeId)?previous.assigneeId:null};
 }
 async function valid(ctx:Context,c:Connection,leaseId:string,session?:ClientSession){
 const current=await ctx.githubConnections.findOne({_id:c._id,active:true,state:"connected",generation:c.generation,leaseId,leaseUntil:{$gt:new Date()}}).session(session??null);
@@ -32,13 +33,27 @@ async function inbound(ctx:Context,config:GitHubConfig,c:Connection,op:Operation
 const delivery=await ctx.githubDeliveries.findOne({deliveryId:op.deliveryId});if(!delivery?.remoteNumber)throw new ProviderError(422);
 if(delivery.event==="pull_request"){
 const pr=await config.provider.readPull(c.installationId,c.repositoryId,delivery.remoteNumber);
-const refs=[...new Set([...((pr.body??"").matchAll(/(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#([1-9]\d*)/gi))].map(m=>Number(m[1])))];
-const links=await ctx.githubLinks.find({connectionId:c._id,number:{$in:refs}});
+const references=[...((pr.body??"").matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+(#\d+|[a-z][a-z0-9]*-\d+)\b/gi))].map(m=>m[1]!);
 await transaction(ctx.connection,async session=>{
 await valid(ctx,c,leaseId,session);
+const p=await ctx.projects.findById(c.projectId).session(session);
+if(!p||p.state!=="active")throw new ProviderError(410);
+const numbers=references.filter(r=>r.startsWith("#")).map(r=>Number(r.slice(1)));
+const localNumbers=references.filter(r=>r.toUpperCase().startsWith(p.key.toUpperCase()+"-")).map(r=>Number(r.slice(p.key.length+1)));
+const links=await ctx.githubLinks.find({connectionId:c._id,number:{$in:numbers}}).session(session);
+const issues=await ctx.issues.find({projectId:p._id,deletedAt:null,$or:[{_id:{$in:links.map(l=>l.issueId)}},{issueNumber:{$in:localNumbers}}]}).session(session);
 const previous=await ctx.pullRequests.findOne({repositoryId:c.repositoryId,number:pr.number}).session(session);
-await ctx.pullRequests.updateOne({repositoryId:c.repositoryId,number:pr.number},{$set:{connectionId:c._id,title:pr.title,url:pr.html_url,author:pr.user.login,branch:pr.head.ref,state:pr.merged_at?"merged":pr.state,mergedAt:pr.merged_at?new Date(pr.merged_at):null,issueIds:links.map(l=>l.issueId)}},{session,upsert:true});
-for(const link of links)if(!previous||previous.state!==(pr.merged_at?"merged":pr.state))await event(ctx,session,{projectId:c.projectId,issueId:link.issueId,actorId:String(c.actorId),actorSource:"github",externalActor:{id:"github",name:pr.user.login},action:pr.merged_at?"github.pr_merged":"github.pr_linked"});
+await ctx.pullRequests.updateOne({repositoryId:c.repositoryId,number:pr.number},{$set:{connectionId:c._id,title:pr.title,url:pr.html_url,author:pr.user.login,branch:pr.head.ref,state:pr.merged_at?"merged":pr.state,mergedAt:pr.merged_at?new Date(pr.merged_at):null,issueIds:issues.map(i=>i._id)}},{session,upsert:true});
+if(pr.merged_at)await guardProject(ctx,p,session);
+for(const issue of issues){
+const alreadyMerged=previous?.state==="merged"&&previous.issueIds.some(id=>String(id)===String(issue._id));
+if(pr.merged_at&&!alreadyMerged&&issue.status!=="done"){
+const old=issue.status;issue.status="done";issue.version++;await issue.save({session});
+await event(ctx,session,{projectId:p._id,issueId:issue._id,issueVersion:issue.version,actorId:String(c.actorId),actorSource:"github",externalActor:{id:"github",name:pr.user.login},action:"updated",changes:[{field:"status",old,new:"done"}]},[String(issue.reporterId),...(issue.assigneeId?[String(issue.assigneeId)]:[])]);
+await enqueueIssue(ctx,session,p._id,issue._id,issue.version);
+}
+if(!previous||previous.state!==(pr.merged_at?"merged":pr.state)||!previous.issueIds.some(id=>String(id)===String(issue._id)))await event(ctx,session,{projectId:c.projectId,issueId:issue._id,actorId:String(c.actorId),actorSource:"github",externalActor:{id:"github",name:pr.user.login},action:pr.merged_at?"github.pr_merged":"github.pr_linked"});
+}
 await finish(ctx,op,session);
 });return;
 }
@@ -106,14 +121,14 @@ await new ctx.githubOperations({dedupeKey:"remote:"+op._id,connectionId:c._id,ge
 }
 }
 const mapping=local.assigneeId?c.mappings.find(m=>String(m.userId)===local.assigneeId):undefined;
-if(local.assigneeId&&!mapping)throw new ProviderError(409);
+
 const p=await ctx.projects.findById(c.projectId);if(!p||p.state!=="active"||(local.assigneeId&&!participant(p,local.assigneeId)))throw new ProviderError(410);
 const priorityLabels=c.priorityLabels;
 const selected=priorityLabels?.[local.priority as "low"|"medium"|"high"|"urgent"];
 const unmanaged=(remote?.labels??[]).map(l=>l.name).filter(l=>!Object.values(priorityLabels??{}).includes(l));
 await valid(ctx,c,leaseId);
 if(!remote){await ctx.githubOperations.updateOne({_id:op._id,leaseId:op.leaseId},{$set:{ambiguous:true}});op.ambiguous=true;}
-const sent=await config.provider.writeIssue(c.installationId,c.repositoryId,remote?.number,{title:local.title,body:local.description+"\n"+marker,state:local.status==="done"?"closed":"open",...(local.status==="done"?{state_reason:"completed"}:{}),assignees:mapping?[mapping.login]:[],labels:[...unmanaged,...(selected?[selected]:[])]});
+const sent=await config.provider.writeIssue(c.installationId,c.repositoryId,remote?.number,{title:local.title,body:local.description+"\n"+marker,state:local.status==="done"?"closed":"open",...(local.status==="done"?{state_reason:"completed"}:{}),...(mapping?{assignees:[mapping.login]}:local.assigneeId?{}:{assignees:[]}),labels:[...unmanaged,...(selected?[selected]:[])]});
 remote=sent;
 await transaction(ctx.connection,async session=>{
 await valid(ctx,c,leaseId,session);
