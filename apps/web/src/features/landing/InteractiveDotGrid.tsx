@@ -67,10 +67,11 @@ export function InteractiveDotGrid() {
           d.vx = d.vy = 0;
           d.light = weight;
         }
-        ctx!.globalAlpha = 0.13 + 0.5 * d.light;
+        const behindNav = d.y < 72;
+        ctx!.globalAlpha = behindNav ? 0.24 + 0.65 * d.light : 0.13 + 0.5 * d.light;
         ctx!.fillStyle = d.green && d.light > 0.08 ? "#b6f36b" : "#a1a1aa";
         ctx!.beginPath();
-        ctx!.arc(d.x + d.dx, d.y + d.dy, 1 + d.light * 0.25, 0, Math.PI * 2);
+        ctx!.arc(d.x + d.dx, d.y + d.dy, (behindNav ? 1.8 : 1) + d.light * (behindNav ? 1.5 : 0.25), 0, Math.PI * 2);
         ctx!.fill();
       }
       if (moving) schedule();
