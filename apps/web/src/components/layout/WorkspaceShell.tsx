@@ -8,6 +8,7 @@ import {
   FolderKanban,
   LayoutGrid,
   LogOut,
+  Settings,
   Menu,
   Search,
   X,
@@ -236,6 +237,7 @@ export function WorkspaceShell({
             Couldn&apos;t confirm sign-out. Please try again.
           </p>
         )}
+        {accountOpen && <Link to="/settings" className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm hover:bg-[var(--raised)]"><Settings size={16} /> Settings</Link>}
         {(accountOpen || logoutFailed) && <button
           type="button"
           onClick={onSignOut}

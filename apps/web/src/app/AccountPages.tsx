@@ -19,12 +19,14 @@ import { IssuesWorkspace } from "@/features/issues/IssuesWorkspace";
 import { BoardView } from "@/features/board/BoardView";
 import { AuthForm } from "@/features/auth/AuthForm";
 import { useSession } from "@/features/auth/session";
+import { SettingsView } from "@/features/settings/SettingsView";
 import { http } from "@/lib/http";
 
 function ProtectedRoute({
   view,
 }: {
   view:
+    | "settings"
     | "overview"
     | "projects"
     | "project-members"
@@ -67,6 +69,8 @@ function ProtectedRoute({
       </section>
     );
   if (!query.data) return <Navigate to="/login" replace />;
+
+  if (view === "settings") return <SettingsView user={query.data} />;
 
   if (view === "overview") {
     return (
@@ -124,6 +128,7 @@ function AuthRoute({ signup = false }: { signup?: boolean }) {
 export default function AccountPages() {
   const { pathname } = useLocation();
   const isWorkspace =
+    pathname === "/settings" ||
     pathname === "/dashboard" ||
     pathname === "/projects" ||
     pathname === "/my-issues" ||
@@ -134,6 +139,7 @@ export default function AccountPages() {
   if (isWorkspace) {
     return (
       <Routes>
+        <Route path="/settings" element={<ProtectedRoute view="settings" />} />
         <Route path="/dashboard" element={<ProtectedRoute view="overview" />} />
         <Route path="/projects" element={<ProtectedRoute view="projects" />} />
         <Route path="/my-issues" element={<ProtectedRoute view="my-issues" />} />

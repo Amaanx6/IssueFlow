@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from "express";
 import { isIP } from "node:net";
 import bcrypt from "bcryptjs";
+import { z } from "zod";
 import type { Connection } from "mongoose";
 import { registerInput, loginInput } from "@issueflow/shared";
 import { createAuthMiddleware, verifiedSession } from "../../middleware/auth.js";
@@ -123,6 +124,25 @@ export function authRoutes(
   const authenticate = createAuthMiddleware(users, config.secret, ping);
   router.get("/me", authenticate, (req, res) => {
     res.json({ data: req.user });
+  });
+  router.patch("/me", authenticate, async (req, res) => {
+    const input = registerInput.pick({ name: true }).safeParse(req.body);
+    if (!input.success) return fail(res, 400, "VALIDATION_ERROR", "Enter a valid name.");
+    const session = verifiedSession(req, config.secret);
+    const user = await users.findOneAndUpdate(session!, { $set: input.data }, { returnDocument: "after", runValidators: true });
+    if (!user) return fail(res, 401, "UNAUTHENTICATED", "Authentication required.");
+    res.json({ data: publicUser(user) });
+  });
+  router.post("/password", authenticate, prepare, async (req, res) => {
+    const input = z.strictObject({ currentPassword: loginInput.shape.password, newPassword: loginInput.shape.password }).safeParse(req.body);
+    if (!input.success) return fail(res, 400, "VALIDATION_ERROR", "Passwords must meet the password requirements.");
+    const session = verifiedSession(req, config.secret)!;
+    const user = await users.findOne(session).select("+passwordHash");
+    if (!user || !(await bcrypt.compare(input.data.currentPassword, user.passwordHash))) return fail(res, 401, "UNAUTHENTICATED", "Current password is incorrect.");
+    const updated = await users.findOneAndUpdate({ ...session, passwordHash: user.passwordHash }, { $set: { passwordHash: await bcrypt.hash(input.data.newPassword, 12) }, $inc: { sessionVersion: 1 } }, { returnDocument: "after" });
+    if (!updated) return fail(res, 409, "CONFLICT", "Session changed. Sign in again.");
+    issueSession(res, updated, config);
+    res.status(204).end();
   });
   router.post("/logout", async (req, res) => {
     const session = verifiedSession(req, config.secret);
