@@ -36,6 +36,23 @@ try {
   const widths = [1440, 1280, 768, 390, 360];
   const size = (width) =>
     page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+  const openAccountNavigation = async () => {
+    await expect(role("heading", "Overview")).toBeVisible();
+    const toggle = role("button", "Open navigation");
+    if (await toggle.isVisible()) {
+      if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+        await toggle.click();
+      }
+      return page.getByRole("complementary", { name: "Mobile navigation" });
+    }
+    return page.getByRole("complementary").filter({ visible: true });
+  };
+  const assertAccount = async (email) => {
+    const navigation = await openAccountNavigation();
+    await expect(navigation.getByText(email, { exact: true })).toBeVisible();
+    const close = navigation.getByRole("button", { name: "Close navigation" });
+    if (await close.isVisible()) await close.click();
+  };
   const missingApiRoute = await page.request.get(origin + "/api/not-a-route");
   expect(missingApiRoute.status()).toBe(404);
   expect((await missingApiRoute.json()).error.code).toBe("NOT_FOUND");
@@ -183,7 +200,7 @@ try {
   await click("Create account");
   await url("/dashboard");
   await page.reload();
-  await expect(page.getByText(email)).toBeVisible();
+  await assertAccount(email);
   await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   for (const width of widths) {
     await size(width);
@@ -200,7 +217,8 @@ try {
   await expect(role("button", "Retry")).toBeVisible();
   await page.unroute("**/api/auth/me");
   await click("Retry");
-  await click("Sign out of all devices");
+  const accountNavigation = await openAccountNavigation();
+  await accountNavigation.getByRole("button", { name: "Sign out of all devices", exact: true }).click();
   await url("/");
   await page.goto("/dashboard");
   await url("/login");
@@ -215,7 +233,7 @@ try {
   await fill();
   await click("Sign in");
   await url("/dashboard");
-  await expect(page.getByText(email)).toBeVisible();
+  await assertAccount(email);
   // Independent cookie jars exercise the production HTTP stack and private routes.
   const member = await browser.newContext({ baseURL: origin });
   const outsider = await browser.newContext({ baseURL: origin });
