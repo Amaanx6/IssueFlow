@@ -1,11 +1,14 @@
 import { authRoutes, type AuthConfig } from "./modules/auth/routes.js";
 import { featureRoutes } from "./modules/routes.js";
+import { context } from "./modules/context.js";
+import { githubWebhook } from "./modules/github/webhook.js";
+import { runGithub } from "./modules/github/worker.js";
 import { HttpError } from "./modules/http.js";
 import { fail } from "./middleware/errors.js";
 import { fileURLToPath } from "node:url";
 import { extname } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { health, ready, type DatabaseState } from "@issueflow/shared";
 
 export interface Database {
@@ -24,6 +27,29 @@ export function createApp(
     res.set({ "X-Request-ID": randomUUID(), "Cache-Control": "no-store" });
     next();
   });
+  if (auth?.github) {
+    const ctx = context(auth);
+    const github = auth.github;
+    app.use(
+      "/api/github/webhook",
+      githubWebhook(ctx, github, () => db.ping()),
+    );
+    app.post("/api/github/worker", async (req, res, next) => {
+      try {
+        const header = req.get("Authorization") ?? "";
+        const expected = "Bearer " + github.workerSecret;
+        const a = Buffer.from(header);
+        const b = Buffer.from(expected);
+        if (a.length !== b.length || !timingSafeEqual(a, b))
+          return fail(res, 403, "FORBIDDEN", "Invalid worker credentials.");
+        if (!(await db.ping().catch(() => false)))
+          return fail(res, 503, "DB_UNAVAILABLE", "Database unavailable.");
+        res.json({ data: await runGithub(ctx, github) });
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
   app.use(
     "/api",
     (req, res, next) => {

@@ -1,0 +1,98 @@
+{
+  "info": {
+    "name": "IssueFlow Backend API (v0.3.7)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Local API-only verification collection. Uses Postman cookie jar, Origin http://localhost:5173, and X-IssueFlow-Request: 1. No live credentials."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5173/api" },
+    { "key": "origin", "value": "http://localhost:5173" },
+    { "key": "projectId", "value": "" },
+    { "key": "issueId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health & Readiness",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        },
+        {
+          "name": "GET /ready",
+          "request": { "method": "GET", "url": "{{baseUrl}}/ready" }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "POST /auth/register",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Origin", "value": "{{origin}}" },
+              { "key": "X-IssueFlow-Request", "value": "1" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Synthetic Owner\",\"email\":\"owner.local@example.org\",\"password\":\"SyntheticPass123!\"}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "GET /auth/me",
+          "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" }
+        }
+      ]
+    },
+    {
+      "name": "Projects & Issues",
+      "item": [
+        {
+          "name": "POST /projects",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Origin", "value": "{{origin}}" },
+              { "key": "X-IssueFlow-Request", "value": "1" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Checkout\",\"key\":\"CHK\",\"description\":\"Local verification project\"}"
+            },
+            "url": "{{baseUrl}}/projects"
+          }
+        },
+        {
+          "name": "POST /projects/:projectId/issues",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Origin", "value": "{{origin}}" },
+              { "key": "X-IssueFlow-Request", "value": "1" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Payment button stays disabled after retry\",\"priority\":\"high\"}"
+            },
+            "url": "{{baseUrl}}/projects/{{projectId}}/issues"
+          }
+        },
+        {
+          "name": "GET /dashboard",
+          "request": { "method": "GET", "url": "{{baseUrl}}/dashboard" }
+        },
+        {
+          "name": "GET /search?q=Payment",
+          "request": { "method": "GET", "url": "{{baseUrl}}/search?q=Payment" }
+        }
+      ]
+    }
+  ]
+}

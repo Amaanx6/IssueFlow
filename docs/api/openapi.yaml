@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: IssueFlow API
-  version: 0.3.1
-  description: Existing routes only. Use a cookie jar. Local browser mutations require Origin http://localhost:5173 and X-IssueFlow-Request set to 1. Foreign origins are rejected even on reads. Responses include X-Request-ID.
+  version: 0.3.7
+  description: Frozen backend contract through Phase 3.7. Use a cookie jar. Local browser mutations require Origin http://localhost:5173 and X-IssueFlow-Request set to 1. Foreign origins are rejected even on reads. Responses include X-Request-ID.
 servers:
   - url: /api
 paths:
@@ -109,6 +109,271 @@ paths:
         "415": { $ref: "#/components/responses/Failure" }
         "500": { $ref: "#/components/responses/Failure" }
         "503": { $ref: "#/components/responses/Failure" }
+  /projects:
+    get:
+      operationId: listProjects
+      security: [{ session: [] }]
+      parameters:
+        - { in: query, name: state, schema: { enum: [active, archived, trashed] } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1, maximum: 50 } }
+      responses:
+        "200": { description: Paged accessible projects }
+        "401": { $ref: "#/components/responses/Failure" }
+    post:
+      operationId: createProject
+      security: [{ session: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Mutation"
+      responses:
+        "201": { description: Created project }
+        "400": { $ref: "#/components/responses/Failure" }
+        "409": { $ref: "#/components/responses/Failure" }
+  /projects/{projectId}:
+    get:
+      operationId: getProject
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Project detail and roster }
+        "404": { $ref: "#/components/responses/Failure" }
+    patch:
+      operationId: updateProject
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Updated project }
+        "403": { $ref: "#/components/responses/Failure" }
+        "409": { $ref: "#/components/responses/Failure" }
+    delete:
+      operationId: trashProject
+      security: [{ session: [] }]
+      responses:
+        "204": { description: Archived project moved to trash }
+        "403": { $ref: "#/components/responses/Failure" }
+        "409": { $ref: "#/components/responses/Failure" }
+  /projects/{projectId}/members:
+    post:
+      operationId: addProjectMember
+      security: [{ session: [] }]
+      responses:
+        "201": { description: Member added }
+        "404": { $ref: "#/components/responses/Failure" }
+        "409": { $ref: "#/components/responses/Failure" }
+  /projects/{projectId}/members/{userId}:
+    delete:
+      operationId: removeProjectMember
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Member removed or departed with affected assignment count }
+  /projects/{projectId}/transfer:
+    post:
+      operationId: transferProjectOwnership
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Ownership transferred }
+  /projects/{projectId}/archive:
+    post:
+      operationId: archiveProject
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Project archived }
+  /projects/{projectId}/restore:
+    post:
+      operationId: restoreProject
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Project restored }
+  /projects/{projectId}/labels:
+    get:
+      operationId: listLabels
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Active project labels }
+    post:
+      operationId: createLabel
+      security: [{ session: [] }]
+      responses:
+        "201": { description: Created label }
+  /projects/{projectId}/labels/{labelId}:
+    delete:
+      operationId: retireLabel
+      security: [{ session: [] }]
+      responses:
+        "204": { description: Label retired }
+  /projects/{projectId}/issues:
+    get:
+      operationId: listProjectIssues
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Paged filtered project issues }
+    post:
+      operationId: createIssue
+      security: [{ session: [] }]
+      responses:
+        "201": { description: Created issue }
+  /issues:
+    get:
+      operationId: listIssues
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Paged cross-project accessible issues }
+  /issues/{issueId}:
+    get:
+      operationId: getIssue
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Issue detail }
+        "404": { $ref: "#/components/responses/Failure" }
+    patch:
+      operationId: updateIssue
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Updated issue }
+        "409": { $ref: "#/components/responses/Failure" }
+    delete:
+      operationId: deleteIssue
+      security: [{ session: [] }]
+      responses:
+        "204": { description: Issue soft-deleted }
+  /issues/{issueId}/restore:
+    post:
+      operationId: restoreIssue
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Issue restored }
+  /issues/{issueId}/activity:
+    get:
+      operationId: listIssueActivity
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Paged issue activity }
+  /issues/{issueId}/comments:
+    get:
+      operationId: listComments
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Paged issue comments }
+    post:
+      operationId: createComment
+      security: [{ session: [] }]
+      responses:
+        "201": { description: Created comment }
+  /issues/{issueId}/comments/{commentId}:
+    patch:
+      operationId: editComment
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Edited comment }
+    delete:
+      operationId: deleteComment
+      security: [{ session: [] }]
+      responses:
+        "204": { description: Comment tombstoned }
+  /projects/{projectId}/activity:
+    get:
+      operationId: listProjectActivity
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Paged project activity }
+  /notifications:
+    get:
+      operationId: listNotifications
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Paged viewer notifications and unread count }
+  /notifications/{notificationId}:
+    patch:
+      operationId: readNotification
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Notification marked read }
+  /notifications/read-all:
+    post:
+      operationId: readAllNotifications
+      security: [{ session: [] }]
+      responses:
+        "204": { description: All visible notifications marked read }
+  /dashboard:
+    get:
+      operationId: getDashboard
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Authorized dashboard aggregates, attention list, upcoming work, and recent activity }
+  /projects/{projectId}/stats:
+    get:
+      operationId: getProjectStats
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Project statistics and priority grouping }
+  /search:
+    get:
+      operationId: globalSearch
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Bounded accessible projects and issues }
+  /github/connect:
+    post:
+      operationId: startGithubConnect
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Authorization URL }
+  /github/callback:
+    get:
+      operationId: githubCallback
+      security: [{ session: [] }]
+      responses:
+        "200": { description: GitHub OAuth grant saved }
+  /github/repositories:
+    get:
+      operationId: listGithubRepositories
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Paged authorized repositories }
+  /projects/{projectId}/github:
+    get:
+      operationId: getProjectGithub
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Connection state and settings }
+    post:
+      operationId: connectProjectGithub
+      security: [{ session: [] }]
+      responses:
+        "201": { description: Repository connected }
+    patch:
+      operationId: updateProjectGithub
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Settings updated }
+    delete:
+      operationId: disconnectProjectGithub
+      security: [{ session: [] }]
+      responses:
+        "204": { description: Repository disconnected }
+  /issues/{issueId}/github:
+    get:
+      operationId: getIssueGithub
+      security: [{ session: [] }]
+      responses:
+        "200": { description: Sync status, remote link, and linked PRs }
+  /issues/{issueId}/github/retry:
+    post:
+      operationId: retryIssueGithub
+      security: [{ session: [] }]
+      responses:
+        "202": { description: Retry queued }
+  /github/webhook:
+    post:
+      operationId: githubWebhook
+      responses:
+        "202": { description: Signed delivery accepted and enqueued }
+        "403": { $ref: "#/components/responses/Failure" }
+  /github/worker:
+    post:
+      operationId: runGithubWorker
+      responses:
+        "200": { description: Bounded sync batch processed }
+        "403": { $ref: "#/components/responses/Failure" }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: issueflow_session }

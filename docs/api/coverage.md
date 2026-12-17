@@ -1,6 +1,6 @@
 # Screen and operation coverage
 
-Paths below follow /api. Only existing rows are registered. P0 and P1 rows after 2.5 are planned. P2 rows are optional for a reduced assessment release and planned for the full product. No deferrals approved. Tests reference PRD section 11 or describe planned assertions. Phase numbers identify backend ownership.
+Paths below follow /api. Backend contract frozen at v0.3.7 covering Phases 3.1 through 3.6 (including P0, P1, and P2 GitHub backend routes). See `docs/api/openapi.yaml`, `docs/api/postman_collection.json`, and `docs/api/verification.md` for contract freeze details.
 
 All protected calls require a session (401). Scoped reads and writes require current membership. Return generic 404 to outsiders, 403 to members attempting owner actions. Validate before writing (400), reject stale versions (409), and offer Retry on outage (503). Return data with page, pageSize, total and totalPages in meta for paged reads. Versions travel in edit and action bodies or quoted If-Match for DELETE.
 

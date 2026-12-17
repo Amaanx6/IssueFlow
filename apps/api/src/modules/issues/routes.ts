@@ -19,6 +19,7 @@ import {
 import { transaction } from "../../config/transaction.js";
 import { access, participant } from "../projects/access.js";
 import { event } from "../events.js";
+import { enqueueIssue } from "../github/queue.js";
 import { issueViews } from "./view.js";
 import { listIssues } from "./query.js";
 import {
@@ -85,6 +86,7 @@ export function issueRoutes(ctx: Context): Router {
             },
             input.assigneeId ? [input.assigneeId] : [],
           );
+          await enqueueIssue(ctx, session, p._id, issue._id, issue.version);
           return (await issueViews(ctx, [issue], actor, true, session))[0];
         },
       );
@@ -155,6 +157,7 @@ export function issueRoutes(ctx: Context): Router {
           },
           recipients,
         );
+        await enqueueIssue(ctx, session, project._id, issue._id, issue.version);
       }
       return (await issueViews(ctx, [issue], actor, true, session))[0];
     });
@@ -193,6 +196,7 @@ export function issueRoutes(ctx: Context): Router {
             actorId: actor,
             action: restore ? "restored" : "deleted",
           });
+          await enqueueIssue(ctx, session, project._id, issue._id, issue.version);
           return (await issueViews(ctx, [issue], actor, true, session))[0];
         });
         if (restore) res.json({ data });
