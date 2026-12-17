@@ -49,6 +49,7 @@ const project = new Schema(
       default: "active",
     },
     nextIssueNumber: { ...integer, min: 0, default: 0 },
+    writeGuard: { ...integer, min: 0, default: 0 },
   },
   options,
 );
