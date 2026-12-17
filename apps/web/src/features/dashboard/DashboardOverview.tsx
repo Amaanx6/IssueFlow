@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { DashboardCharts } from "./DashboardCharts";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderPlus, RefreshCw } from "lucide-react";
@@ -20,6 +22,7 @@ export function DashboardOverview({
   onSignOut,
 }: DashboardOverviewProps) {
   const client = useQueryClient();
+  const [days, setDays] = useState(30);
 
   const overview = useQuery({
     queryKey: ["dashboard", user.id],
@@ -32,6 +35,7 @@ export function DashboardOverview({
   function refreshAll() {
     void client.invalidateQueries({ queryKey: ["dashboard", user.id] });
     void overview.refetch();
+    void client.invalidateQueries({ queryKey: ["dashboard-analytics", user.id] });
   }
 
   const dbUnavailable =
@@ -165,6 +169,8 @@ export function DashboardOverview({
               </Link>
             </div>
           </section>
+
+          <DashboardCharts userId={user.id} days={days} setDays={setDays} counts={data.counts} priorities={data.priorityCounts} />
 
           {data.recentProjects.length > 0 && (
             <section className="workspace-list">
