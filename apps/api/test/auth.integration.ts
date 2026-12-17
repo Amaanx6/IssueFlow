@@ -135,7 +135,9 @@ async function registerSession(email: string) {
 it("returns only the current account for a valid session", async () => {
   const email = "current@example.org";
   const { cookie, id } = await registerSession(email);
-  const res = await me().set("Cookie", "other=1; " + cookie).expect(200);
+  const res = await me()
+    .set("Cookie", "other=1; " + cookie)
+    .expect(200);
   expect(res.body).toEqual({ data: { id, email, name: "Test Account" } });
 });
 
@@ -154,7 +156,9 @@ it("rejects expired tokens and tokens without expiration", async () => {
       subject: id,
       ...timing,
     });
-    const res = await me().set("Cookie", "issueflow_session=" + token).expect(401);
+    const res = await me()
+      .set("Cookie", "issueflow_session=" + token)
+      .expect(401);
     expect(res.body.error.code).toBe("UNAUTHENTICATED");
   }
 });
@@ -194,8 +198,13 @@ it("rejects invalid claims, signatures and missing accounts", async () => {
     { algorithm: "HS384" as const },
     {},
   ]) {
-    const key = Object.keys(overrides).length ? options.secret : randomBytes(64);
-    const token = jwt.sign({ sessionVersion: 0 }, key, { ...valid, ...overrides });
+    const key = Object.keys(overrides).length
+      ? options.secret
+      : randomBytes(64);
+    const token = jwt.sign({ sessionVersion: 0 }, key, {
+      ...valid,
+      ...overrides,
+    });
     const res = await me().set("Cookie", "issueflow_session=" + token);
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe("UNAUTHENTICATED");

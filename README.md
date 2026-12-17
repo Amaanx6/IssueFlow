@@ -1,6 +1,11 @@
 # IssueFlow
 
-The React connectivity panel and Express API are available. Registration and login issue cookies. Session verification, logout and account screens are pending Code0 checkpoint A.
+Register at /register, sign in at /login and refresh / to restore the current account.
+Sign out of all devices to invalidate previous sessions. The connectivity panel is
+available at /status. Email ownership is not verified, so use non-sensitive test accounts.
+
+[Code0 activity A](docs/code0-usage.md) contributed session verification and
+logout invalidation in [PR #1](https://github.com/Amaanx6/IssueFlow/pull/1).
 
 Use Node 24.22.2 and pnpm 11.25.0. From the repository root run
 `pnpm install --frozen-lockfile` and `pnpm dev`. Open http://localhost:5173.
@@ -14,8 +19,8 @@ port 5173. Health reports connection state. Readiness returns 503 until a
 database ping succeeds. Use Retry to check again.
 
 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` from the root.
-Unit tests require no database credentials. For pnpm test:integration set
-MONGODB_TEST_URI to a separate writable replica-set database named issueflow_test.
+Unit tests require no database credentials. For `pnpm test:integration` set
+`MONGODB_TEST_URI` to a separate writable replica-set database named issueflow_test.
 Each run uses unique collections and removes only those collections.
 
 For standalone production run pnpm build and pnpm start with NODE_ENV=production,
