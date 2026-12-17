@@ -4,6 +4,7 @@ import {z} from "zod";
 import type {Context} from "../context.js";
 import type {GitHubConfig} from "./provider.js";
 import {parse,HttpError} from "../http.js";
+import {runGithub} from "./worker.js";
 import {transaction} from "../../config/transaction.js";
 export function githubWebhook(ctx:Context,config:GitHubConfig,ping:()=>Promise<boolean>):Router{
 const router=Router();
@@ -35,6 +36,12 @@ if(c&&remote)await new ctx.githubOperations({dedupeKey:"delivery:"+deliveryId,co
 else{delivery.processedAt=new Date();delivery.expiresAt=new Date(Date.now()+7*86400000);await delivery.save({session});}
 });
 }catch(error){if(!(error instanceof Error&&"code" in error&&error.code===11000))throw error;}
+if(payload.repository){
+try{
+const c=await ctx.githubConnections.findOne({installationId,repositoryId:String(payload.repository.id),active:true,state:"connected"}).select("_id");
+if(c)await runGithub(ctx,config,1,String(c._id));
+}catch{console.error("GitHub webhook synchronization deferred to scheduled worker.");}
+}
 res.status(202).json({data:{accepted:true}});
 });
 return router;

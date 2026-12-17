@@ -128,7 +128,8 @@ const selected=priorityLabels?.[local.priority as "low"|"medium"|"high"|"urgent"
 const unmanaged=(remote?.labels??[]).map(l=>l.name).filter(l=>!Object.values(priorityLabels??{}).includes(l));
 await valid(ctx,c,leaseId);
 if(!remote){await ctx.githubOperations.updateOne({_id:op._id,leaseId:op.leaseId},{$set:{ambiguous:true}});op.ambiguous=true;}
-const sent=await config.provider.writeIssue(c.installationId,c.repositoryId,remote?.number,{title:local.title,body:local.description+"\n"+marker,state:local.status==="done"?"closed":"open",...(local.status==="done"?{state_reason:"completed"}:{}),...(mapping?{assignees:[mapping.login]}:local.assigneeId?{}:{assignees:[]}),labels:[...unmanaged,...(selected?[selected]:[])]});
+let sent=await config.provider.writeIssue(c.installationId,c.repositoryId,remote?.number,{title:local.title,body:local.description+"\n"+marker,state:local.status==="done"?"closed":"open",...(local.status==="done"?{state_reason:"completed"}:{}),...(mapping?{assignees:[mapping.login]}:local.assigneeId?{}:{assignees:[]}),labels:[...unmanaged,...(selected?[selected]:[])]});
+if(local.status==="done"&&sent.state!=="closed")sent=await config.provider.writeIssue(c.installationId,c.repositoryId,sent.number,{state:"closed",state_reason:"completed"});
 remote=sent;
 await transaction(ctx.connection,async session=>{
 await valid(ctx,c,leaseId,session);
@@ -137,9 +138,11 @@ await event(ctx,session,{projectId:c.projectId,issueId:issue._id,actorId:String(
 await ctx.githubOperations.updateOne({_id:op._id},{$set:{ambiguous:false}},{session});await finish(ctx,op,session);
 });
 }
-export async function runGithub(ctx:Context,config:GitHubConfig,limit=5){
+export async function runGithub(ctx:Context,config:GitHubConfig,limit=5,connectionId?:string){
 let processed=0;
-const connections=await ctx.githubConnections.find({active:true,state:"connected"}).limit(50);
+const now=new Date();
+const ready=await ctx.githubOperations.distinct("connectionId",{$or:[{state:"pending",nextAttemptAt:{$lte:now}},{state:"working",leaseUntil:{$lte:now}}]});
+const connections=await ctx.githubConnections.find({active:true,state:"connected",_id:connectionId?{$eq:connectionId,$in:ready}:{$in:ready}}).sort({updatedAt:1}).limit(50);
 for(const candidate of connections){
 if(processed>=limit)break;
 const leaseId=randomUUID(),now=new Date();
@@ -170,4 +173,13 @@ if(record)await new ctx.notifications({recipientId:c.actorId,projectId:c.project
 }finally{await ctx.githubConnections.updateOne({_id:c._id,leaseId},{$unset:{leaseId:1,leaseUntil:1}});}
 }
 return {processed};
+}
+
+// Await the bounded attempt before responding; durable jobs remain available to the scheduler.
+export async function kickGithub(ctx:Context,config:GitHubConfig|undefined,projectId:string){
+if(!config)return;
+try{
+const c=await ctx.githubConnections.findOne({projectId,active:true,state:"connected"}).select("_id");
+if(c)await runGithub(ctx,config,1,String(c._id));
+}catch{console.error("GitHub immediate synchronization deferred to scheduled worker.");}
 }

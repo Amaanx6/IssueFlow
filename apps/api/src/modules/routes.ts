@@ -24,7 +24,7 @@ export function featureRoutes(
     return authenticate(req, res, next);
   });
   router.use("/projects", projectRoutes(ctx, config.secret, config.prefix));
-  router.use(issueRoutes(ctx));
+  router.use(issueRoutes(ctx,config.github));
   router.use(collaborationRoutes(ctx));
   router.use(dashboardRoutes(ctx));
   router.use(githubRoutes(ctx,config.github));

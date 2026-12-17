@@ -19,6 +19,8 @@ import {
 import { transaction } from "../../config/transaction.js";
 import { access, participant } from "../projects/access.js";
 import { event } from "../events.js";
+import type { GitHubConfig } from "../github/provider.js";
+import { kickGithub } from "../github/worker.js";
 import { enqueueIssue } from "../github/queue.js";
 import { issueViews } from "./view.js";
 import { listIssues } from "./query.js";
@@ -28,7 +30,7 @@ import {
   validateRelations,
   toId,
 } from "./service.js";
-export function issueRoutes(ctx: Context): Router {
+export function issueRoutes(ctx: Context, github?: GitHubConfig): Router {
   const router = Router();
   router.get("/issues", async (req, res) => {
     res.json(await listIssues(ctx, req.user!.id, req.query));
@@ -91,6 +93,7 @@ export function issueRoutes(ctx: Context): Router {
         },
       );
     });
+    if (data) await kickGithub(ctx, github, data.project.id);
     res.status(201).json({ data });
   });
   router.get("/issues/:issueId", async (req, res) => {
@@ -161,6 +164,7 @@ export function issueRoutes(ctx: Context): Router {
       }
       return (await issueViews(ctx, [issue], actor, true, session))[0];
     });
+    if (data) await kickGithub(ctx, github, data.project.id);
     res.json({ data });
   });
   for (const restore of [false, true]) {
@@ -199,6 +203,7 @@ export function issueRoutes(ctx: Context): Router {
           await enqueueIssue(ctx, session, project._id, issue._id, issue.version);
           return (await issueViews(ctx, [issue], actor, true, session))[0];
         });
+        if (data) await kickGithub(ctx, github, data.project.id);
         if (restore) res.json({ data });
         else res.status(204).end();
       },

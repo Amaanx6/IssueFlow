@@ -58,6 +58,7 @@ export function IssueGitHubPanel({ issueId }: { issueId: string }) {
       return (res.data?.data ?? { state: "unlinked" }) as IssueGitHubInfo;
     },
     enabled: Boolean(issueId),
+    refetchInterval: (query) => ["pending", "working", "unlinked"].includes(query.state.data?.state ?? "") ? 3000 : 15000,
   });
 
   const retryMutation = useMutation({
@@ -84,7 +85,7 @@ export function IssueGitHubPanel({ issueId }: { issueId: string }) {
 
   if (statusQuery.isPending) return null;
   const info = statusQuery.data;
-  if (!info || info.state === "disconnected" || info.state === "unlinked") {
+  if (!info || info.state === "disconnected") {
     return null;
   }
 

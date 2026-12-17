@@ -11,6 +11,7 @@ import {access,participant} from "../projects/access.js";
 import {issueAccess} from "../issues/service.js";
 import {transaction} from "../../config/transaction.js";
 import {event} from "../events.js";
+import {kickGithub} from "./worker.js";
 import {seal,actorToken} from "./secrets.js";
 const providerId=z.string().regex(/^[1-9]\d*$/).max(20);
 const labels=z.strictObject({low:z.string().min(1).max(50),medium:z.string().min(1).max(50),high:z.string().min(1).max(50),urgent:z.string().min(1).max(50)}).refine(v=>new Set(Object.values(v)).size===4);
@@ -117,11 +118,11 @@ await event(ctx,session,{projectId:p._id,actorId:actor,action:"github.disconnect
 });
 router.get("/issues/:issueId/github",async(req,res)=>{
 const {issue,project}=await issueAccess(ctx,req.params.issueId,req.user!.id);
-const c=await ctx.githubConnections.findOne({projectId:project._id,active:true,state:"connected"});
+const c=await ctx.githubConnections.findOne({projectId:project._id,active:true});
 if(!c){res.json({data:{state:"disconnected"}});return;}
 const link=await ctx.githubLinks.findOne({connectionId:c._id,issueId:issue._id}),operation=await ctx.githubOperations.findOne({connectionId:c._id,issueId:issue._id}).sort({createdAt:-1});
 const prs=await ctx.pullRequests.find({connectionId:c._id,issueIds:issue._id}).sort({number:-1}).limit(20);
-res.json({data:{state:operation&&operation.state!=="done"?operation.state:link?.state??"unlinked",number:link?.number??null,url:link?.url??null,lastSyncedAt:link?.lastSyncedAt??null,failure:operation?.failure??null,externalState:link?.externalState??null,remoteSnapshot:link?.state==="conflict"?link.remoteSnapshot:null,pullRequests:prs.map(p=>({number:p.number,title:p.title,url:p.url,author:p.author,branch:p.branch,state:p.state,mergedAt:p.mergedAt??null}))}});
+res.json({data:{state:c.state==="paused"?"paused":operation&&operation.state!=="done"?operation.state:link?.state??"unlinked",number:link?.number??null,url:link?.url??null,lastSyncedAt:link?.lastSyncedAt??null,failure:c.state==="paused"?c.lastError:operation?.failure??null,externalState:link?.externalState??null,remoteSnapshot:link?.state==="conflict"?link.remoteSnapshot:null,pullRequests:prs.map(p=>({number:p.number,title:p.title,url:p.url,author:p.author,branch:p.branch,state:p.state,mergedAt:p.mergedAt??null}))}});
 });
 router.post("/issues/:issueId/github/retry",async(req,res)=>{
 const input=parse(z.strictObject({resolution:z.enum(["local","remote"]).optional()}),req.body);
@@ -133,6 +134,7 @@ if(op.ambiguous)throw new HttpError(409,"VERSION_CONFLICT","Creation outcome is 
 if(op.state==="conflict"&&!input.resolution)throw new HttpError(409,"VERSION_CONFLICT","Choose which version to keep.");
 if(input.resolution)op.set("resolution",input.resolution);
 op.state="pending";op.nextAttemptAt=new Date();op.attempts=0;await op.save();
+await kickGithub(ctx,config,String(project._id));
 res.status(202).json({data:{state:"pending"}});
 });
 router.use((error:unknown,_req:import("express").Request,_res:import("express").Response,next:import("express").NextFunction)=>{
