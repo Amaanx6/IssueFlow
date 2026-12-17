@@ -116,7 +116,7 @@ export function WorkspaceShell({
       <div className="min-h-0 overflow-y-auto">
         <div className="flex h-[60px] items-center justify-between border-b px-4">
           <Link
-            to="/dashboard"
+            to="/"
             onClick={() => setNavOpen(false)}
             className="inline-flex min-h-11 items-center"
           >
