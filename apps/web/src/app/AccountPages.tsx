@@ -41,7 +41,7 @@ function AccountRoute({
   }
   if (query.isPending || (!query.data && query.isFetching))
     return <Loader title="Checking your session…" subtitle="" size="sm" />;
-  if (query.isError && !query.data)
+  if (query.isError && !query.data && home)
     return (
       <section>
         <h1>Couldn’t check your session</h1>

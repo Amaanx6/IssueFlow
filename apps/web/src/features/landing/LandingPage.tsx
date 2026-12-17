@@ -32,12 +32,6 @@ export function LandingPage() {
           Checking session…
         </span>
       );
-    if (query.isError && query.data === undefined)
-      return (
-        <button className="secondary" onClick={() => void query.refetch()}>
-          Retry session
-        </button>
-      );
     return (
       <Link className="primary" to={query.data ? "/dashboard" : "/register"}>
         {query.data ? "Open dashboard" : label}
