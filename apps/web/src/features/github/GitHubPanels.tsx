@@ -2,35 +2,34 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { ExternalLink, GitBranch, RefreshCw, Unplug } from "lucide-react";
-import { z } from "zod";
 import { http } from "@/lib/http";
 
-const pullRequestSchema = z.object({
-  number: z.number(),
-  title: z.string(),
-  url: z.string(),
-  author: z.string(),
-  branch: z.string(),
-  state: z.string(),
-  mergedAt: z.string().nullable().optional(),
-});
+type PullRequestInfo = {
+  number: number;
+  title: string;
+  url: string;
+  author: string;
+  branch: string;
+  state: string;
+  mergedAt?: string | null;
+};
 
-const issueGithubSchema = z.object({
-  state: z.string(),
-  number: z.number().nullable().optional(),
-  url: z.string().nullable().optional(),
-  lastSyncedAt: z.string().nullable().optional(),
-  failure: z.string().nullable().optional(),
-  externalState: z.string().nullable().optional(),
-  pullRequests: z.array(pullRequestSchema).optional(),
-});
+type IssueGitHubInfo = {
+  state: string;
+  number?: number | null;
+  url?: string | null;
+  lastSyncedAt?: string | null;
+  failure?: string | null;
+  externalState?: string | null;
+  pullRequests?: PullRequestInfo[];
+};
 
-const projectGithubSchema = z.object({
-  state: z.string(),
-  repositoryName: z.string().optional(),
-  visibility: z.enum(["public", "private"]).optional(),
-  lastError: z.string().nullable().optional(),
-});
+type ProjectGitHubInfo = {
+  state: string;
+  repositoryName?: string;
+  visibility?: "public" | "private";
+  lastError?: string | null;
+};
 
 export function IssueGitHubPanel({ issueId }: { issueId: string }) {
   const client = useQueryClient();
@@ -38,11 +37,11 @@ export function IssueGitHubPanel({ issueId }: { issueId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const statusQuery = useQuery({
+  const statusQuery = useQuery<IssueGitHubInfo>({
     queryKey: ["issue-github", issueId],
     queryFn: async ({ signal }) => {
       const res = await http.get(`/issues/${issueId}/github`, { signal });
-      return issueGithubSchema.parse(res.data.data);
+      return (res.data?.data ?? { state: "unlinked" }) as IssueGitHubInfo;
     },
     enabled: Boolean(issueId),
   });
@@ -169,7 +168,7 @@ export function IssueGitHubPanel({ issueId }: { issueId: string }) {
         <div className="space-y-1 border-t pt-2">
           <p className="font-medium text-muted-foreground">Pull requests</p>
           <ul className="divide-y">
-            {info.pullRequests!.map((pr) => (
+            {info.pullRequests!.map((pr: PullRequestInfo) => (
               <li
                 key={pr.number}
                 className="flex items-center justify-between gap-2 py-1.5"
@@ -210,11 +209,11 @@ export function ProjectGitHubSection({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
-  const connQuery = useQuery({
+  const connQuery = useQuery<ProjectGitHubInfo>({
     queryKey: ["project-github", projectId],
     queryFn: async ({ signal }) => {
       const res = await http.get(`/projects/${projectId}/github`, { signal });
-      return projectGithubSchema.parse(res.data.data);
+      return (res.data?.data ?? { state: "disconnected" }) as ProjectGitHubInfo;
     },
     enabled: Boolean(projectId) && isOwner,
   });
@@ -234,7 +233,7 @@ export function ProjectGitHubSection({
       mappings: [];
     }) => {
       const res = await http.post(`/projects/${projectId}/github`, payload);
-      return projectGithubSchema.parse(res.data.data);
+      return (res.data?.data ?? { state: "connected" }) as ProjectGitHubInfo;
     },
     onSuccess: async () => {
       setErrMsg(null);

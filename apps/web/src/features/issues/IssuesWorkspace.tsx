@@ -19,79 +19,88 @@ import {
   issuePatch,
   issueSummary,
   label,
+  pageMeta,
   priority,
   projectDetail,
   type Account,
+  type Activity,
+  type IssueDetail,
+  type IssueSummary,
+  type Label,
 } from "@issueflow/shared";
-import { z } from "zod";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
+import { IssueGitHubPanel } from "@/features/github/GitHubPanels";
 import { http } from "@/lib/http";
 
-const pagedIssuesSchema = z.object({
-  data: z.array(issueSummary),
-  meta: z.object({
-    page: z.number(),
-    pageSize: z.number(),
-    total: z.number(),
-    totalPages: z.number(),
-  }),
-});
+type PageMetaInfo = {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
 
-const pagedActivitySchema = z.object({
-  data: z.array(activity),
-  meta: z.object({
-    page: z.number(),
-    pageSize: z.number(),
-    total: z.number(),
-    totalPages: z.number(),
-  }),
-});
+type PagedIssues = { data: IssueSummary[]; meta: PageMetaInfo };
+type PagedActivities = { data: Activity[]; meta: PageMetaInfo };
 
-const commentSchema = z.object({
-  id: z.string(),
-  issueId: z.string(),
-  author: z.object({ id: z.string(), name: z.string() }),
-  body: z.string().nullable(),
-  version: z.number(),
-  editedAt: z.string().nullable(),
-  deletedAt: z.string().nullable(),
-  createdAt: z.string(),
-});
+type CommentItem = {
+  id: string;
+  issueId: string;
+  author: { id: string; name: string };
+  body: string | null;
+  version: number;
+  editedAt: string | null;
+  deletedAt: string | null;
+  createdAt: string;
+};
 
-const pagedCommentsSchema = z.object({
-  data: z.array(commentSchema),
-  meta: z.object({
-    page: z.number(),
-    pageSize: z.number(),
-    total: z.number(),
-    totalPages: z.number(),
-  }),
-});
+type PagedComments = { data: CommentItem[]; meta: PageMetaInfo };
 
-const labelsListSchema = z.object({
-  data: z.array(label),
-});
+type NotificationItem = {
+  id: string;
+  projectId: string;
+  issueId: string | null;
+  sourceEventId: string;
+  type: string;
+  readAt: string | null;
+  createdAt: string;
+};
 
-const notificationSchema = z.object({
-  id: z.string(),
-  projectId: z.string(),
-  issueId: z.string().nullable(),
-  sourceEventId: z.string(),
-  type: z.string(),
-  readAt: z.string().nullable(),
-  createdAt: z.string(),
-});
+type PagedNotifications = {
+  data: NotificationItem[];
+  unreadTotal: number;
+  meta: PageMetaInfo;
+};
 
-const notificationsPageSchema = z.object({
-  data: z.array(notificationSchema),
-  unreadTotal: z.number().optional(),
-  meta: z.object({
-    page: z.number(),
-    pageSize: z.number(),
-    total: z.number(),
-    totalPages: z.number(),
-  }),
-});
+function parseCommentItem(raw: unknown): CommentItem {
+  const c = (raw ?? {}) as Record<string, unknown>;
+  const authorObj = (c.author ?? {}) as Record<string, unknown>;
+  return {
+    id: String(c.id ?? ""),
+    issueId: String(c.issueId ?? ""),
+    author: {
+      id: String(authorObj.id ?? ""),
+      name: String(authorObj.name ?? ""),
+    },
+    body: typeof c.body === "string" ? c.body : null,
+    version: Number(c.version ?? 1),
+    editedAt: typeof c.editedAt === "string" ? c.editedAt : null,
+    deletedAt: typeof c.deletedAt === "string" ? c.deletedAt : null,
+    createdAt: String(c.createdAt ?? ""),
+  };
+}
+
+function parseNotificationItem(raw: unknown): NotificationItem {
+  const n = (raw ?? {}) as Record<string, unknown>;
+  return {
+    id: String(n.id ?? ""),
+    projectId: String(n.projectId ?? ""),
+    issueId: typeof n.issueId === "string" ? n.issueId : null,
+    sourceEventId: String(n.sourceEventId ?? ""),
+    type: String(n.type ?? ""),
+    readAt: typeof n.readAt === "string" ? n.readAt : null,
+    createdAt: String(n.createdAt ?? ""),
+  };
+}
 
 type Mode =
   | "project-issues"
@@ -121,6 +130,713 @@ const PRIORITY_LABEL: Record<string, string> = {
   urgent: "Urgent",
 };
 
+interface IssueEditorBodyProps {
+  issue: IssueDetail;
+  user: Account;
+  projectId?: string;
+  mode: Mode;
+  standalone: boolean;
+  members: { id: string; name: string; role: string }[];
+  onCloseDrawer: () => void;
+  onDirtyChange: (dirty: boolean) => void;
+}
+
+function IssueEditorBody({
+  issue: d,
+  user,
+  projectId,
+  mode,
+  standalone,
+  members,
+  onCloseDrawer,
+  onDirtyChange,
+}: IssueEditorBodyProps) {
+  const navigate = useNavigate();
+  const client = useQueryClient();
+
+  const [editTitle, setEditTitle] = useState(d.title);
+  const [editDesc, setEditDesc] = useState(d.description);
+  const [editStatus, setEditStatus] = useState<"todo" | "in_progress" | "done">(
+    d.status,
+  );
+  const [editPriority, setEditPriority] = useState<
+    "low" | "medium" | "high" | "urgent"
+  >(d.priority);
+  const [editAssigneeId, setEditAssigneeId] = useState<string>(
+    d.assignee?.id ?? "",
+  );
+  const [editDueDate, setEditDueDate] = useState<string>(d.dueDate ?? "");
+  const [editLabelIds, setEditLabelIds] = useState<string[]>(
+    d.labels.map((l) => l.id),
+  );
+  const [dirty, setDirty] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+
+  const [commentBody, setCommentBody] = useState("");
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingCommentBody, setEditingCommentBody] = useState("");
+
+  function markDirty() {
+    setDirty(true);
+    onDirtyChange(true);
+  }
+
+  function resetDraft() {
+    setEditTitle(d.title);
+    setEditDesc(d.description);
+    setEditStatus(d.status);
+    setEditPriority(d.priority);
+    setEditAssigneeId(d.assignee?.id ?? "");
+    setEditDueDate(d.dueDate ?? "");
+    setEditLabelIds(d.labels.map((l) => l.id));
+    setDirty(false);
+    onDirtyChange(false);
+  }
+
+  const issueActivityQuery = useQuery<PagedActivities>({
+    queryKey: ["issue-activity", user.id, d.id],
+    queryFn: async ({ signal }) => {
+      const res = await http.get(`/issues/${d.id}/activity?page=1&pageSize=20`, {
+        signal,
+      });
+      const raw = Array.isArray(res.data?.data) ? res.data.data : [];
+      return {
+        data: raw.map((item: unknown) => activity.parse(item)),
+        meta: pageMeta.parse(res.data?.meta),
+      };
+    },
+  });
+
+  const commentsQuery = useQuery<PagedComments>({
+    queryKey: ["issue-comments", user.id, d.id],
+    queryFn: async ({ signal }) => {
+      const res = await http.get(`/issues/${d.id}/comments?page=1&pageSize=50`, {
+        signal,
+      });
+      const raw = Array.isArray(res.data?.data) ? res.data.data : [];
+      return {
+        data: raw.map((item: unknown) => parseCommentItem(item)),
+        meta: pageMeta.parse(res.data?.meta),
+      };
+    },
+  });
+
+  const patchIssueMutation = useMutation({
+    mutationFn: async (payload: {
+      version: number;
+      title: string;
+      description: string;
+      status: "todo" | "in_progress" | "done";
+      priority: "low" | "medium" | "high" | "urgent";
+      assigneeId: string | null;
+      dueDate: string | null;
+      labelIds: string[];
+    }) => {
+      const res = await http.patch(`/issues/${d.id}`, payload);
+      return issueDetail.parse(res.data.data);
+    },
+    onSuccess: async (updated) => {
+      setSaveError(null);
+      setSaveNotice("Changes saved.");
+      setDirty(false);
+      onDirtyChange(false);
+      client.setQueryData(["issue-detail", user.id, d.id], updated);
+      await client.invalidateQueries({ queryKey: ["issues", user.id] });
+      await client.invalidateQueries({ queryKey: ["dashboard", user.id] });
+      await client.invalidateQueries({
+        queryKey: ["issue-activity", user.id, d.id],
+      });
+      await client.invalidateQueries({ queryKey: ["notifications", user.id] });
+    },
+    onError: (err) => {
+      setSaveNotice(null);
+      if (isAxiosError(err)) {
+        const status = err.response?.status;
+        const code = err.response?.data?.error?.code;
+        if (status === 409 || code === "VERSION_CONFLICT") {
+          setSaveError(
+            "This issue was modified elsewhere. Refresh to load the latest version and reapply your draft.",
+          );
+          return;
+        }
+        if (status === 400 || code === "INVALID_ASSIGNEE") {
+          setSaveError("Invalid assignee or field value.");
+          return;
+        }
+      }
+      setSaveError("Could not save changes.");
+    },
+  });
+
+  const deleteIssueMutation = useMutation({
+    mutationFn: async (currentVersion: number) => {
+      await http.delete(`/issues/${d.id}`, {
+        headers: { "If-Match": `"${currentVersion}"` },
+      });
+    },
+    onSuccess: async () => {
+      setDeleteConfirm(false);
+      onDirtyChange(false);
+      onCloseDrawer();
+      await client.invalidateQueries({ queryKey: ["issues", user.id] });
+      await client.invalidateQueries({ queryKey: ["dashboard", user.id] });
+      if (mode === "issue-detail" && projectId) {
+        navigate(`/projects/${projectId}/issues`, { replace: true });
+      } else if (mode === "issue-detail") {
+        navigate("/my-issues", { replace: true });
+      }
+    },
+    onError: (err) => {
+      if (isAxiosError(err) && err.response?.status === 403) {
+        setSaveError("Only the project owner can delete an issue.");
+        return;
+      }
+      if (isAxiosError(err) && err.response?.status === 409) {
+        setSaveError("Issue version changed. Refresh and try again.");
+        return;
+      }
+      setSaveError("Could not delete issue.");
+    },
+  });
+
+  const createCommentMutation = useMutation({
+    mutationFn: async (body: string) => {
+      const res = await http.post(`/issues/${d.id}/comments`, { body });
+      return parseCommentItem(res.data?.data);
+    },
+    onSuccess: async () => {
+      setCommentBody("");
+      setCommentError(null);
+      await client.invalidateQueries({
+        queryKey: ["issue-comments", user.id, d.id],
+      });
+      await client.invalidateQueries({
+        queryKey: ["issue-activity", user.id, d.id],
+      });
+    },
+    onError: () => {
+      setCommentError("Could not post comment. Check your input and try again.");
+    },
+  });
+
+  const editCommentMutation = useMutation({
+    mutationFn: async (payload: {
+      commentId: string;
+      body: string;
+      version: number;
+    }) => {
+      const res = await http.patch(
+        `/issues/${d.id}/comments/${payload.commentId}`,
+        { body: payload.body, version: payload.version },
+      );
+      return parseCommentItem(res.data?.data);
+    },
+    onSuccess: async () => {
+      setEditingCommentId(null);
+      setEditingCommentBody("");
+      await client.invalidateQueries({
+        queryKey: ["issue-comments", user.id, d.id],
+      });
+    },
+  });
+
+  const deleteCommentMutation = useMutation({
+    mutationFn: async (payload: { commentId: string; version: number }) => {
+      await http.delete(`/issues/${d.id}/comments/${payload.commentId}`, {
+        headers: { "If-Match": `"${payload.version}"` },
+      });
+    },
+    onSuccess: async () => {
+      await client.invalidateQueries({
+        queryKey: ["issue-comments", user.id, d.id],
+      });
+    },
+  });
+
+  function handleSaveIssue(e: FormEvent) {
+    e.preventDefault();
+    setSaveError(null);
+    setSaveNotice(null);
+    const parsed = issuePatch.safeParse({
+      version: d.version,
+      title: editTitle.trim(),
+      description: editDesc,
+      status: editStatus,
+      priority: editPriority,
+      assigneeId: editAssigneeId ? editAssigneeId : null,
+      dueDate: editDueDate ? editDueDate : null,
+      labelIds: editLabelIds,
+    });
+    if (!parsed.success) {
+      setSaveError("Check title (3-160 chars) and field values.");
+      return;
+    }
+    patchIssueMutation.mutate({
+      version: d.version,
+      title: editTitle.trim(),
+      description: editDesc,
+      status: editStatus,
+      priority: editPriority,
+      assigneeId: editAssigneeId ? editAssigneeId : null,
+      dueDate: editDueDate ? editDueDate : null,
+      labelIds: editLabelIds,
+    });
+  }
+
+  function handleAddComment(e: FormEvent) {
+    e.preventDefault();
+    setCommentError(null);
+    const parsed = commentInput.safeParse({ body: commentBody.trim() });
+    if (!parsed.success) {
+      setCommentError("Comment must be 1 to 2,000 characters.");
+      return;
+    }
+    createCommentMutation.mutate(parsed.data.body);
+  }
+
+  const issueProjectId = d.project.id;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-start justify-between gap-3 border-b pb-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs font-medium text-primary">
+              {d.key}
+            </span>
+            <span className="rounded bg-[var(--raised)] px-2 py-0.5 text-xs text-muted-foreground">
+              {STATUS_LABEL[d.status] ?? d.status}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {d.project.name}
+            </span>
+          </div>
+          <h2 className="mt-1 text-lg font-semibold break-words">{d.title}</h2>
+        </div>
+        {!standalone && (
+          <button
+            type="button"
+            onClick={onCloseDrawer}
+            aria-label="Close issue drawer"
+            className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-[var(--interactive)] hover:text-foreground"
+          >
+            <X size={18} />
+          </button>
+        )}
+      </div>
+
+      <form onSubmit={handleSaveIssue} className="space-y-4">
+        <div>
+          <label
+            htmlFor="detail-title"
+            className="mb-1 block text-xs font-medium text-muted-foreground"
+          >
+            Title
+          </label>
+          <input
+            id="detail-title"
+            type="text"
+            value={editTitle}
+            disabled={!d.permissions.canEdit}
+            onChange={(e) => {
+              setEditTitle(e.target.value);
+              markDirty();
+            }}
+            className="entry pr-3"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="detail-desc"
+            className="mb-1 block text-xs font-medium text-muted-foreground"
+          >
+            Description
+          </label>
+          <textarea
+            id="detail-desc"
+            rows={3}
+            value={editDesc}
+            disabled={!d.permissions.canEdit}
+            onChange={(e) => {
+              setEditDesc(e.target.value);
+              markDirty();
+            }}
+            className="w-full rounded-lg border bg-muted p-3 text-sm text-foreground focus:border-primary"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="detail-status"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
+              Status
+            </label>
+            <select
+              id="detail-status"
+              value={editStatus}
+              disabled={!d.permissions.canEdit}
+              onChange={(e) => {
+                setEditStatus(
+                  e.target.value as "todo" | "in_progress" | "done",
+                );
+                markDirty();
+              }}
+              className="entry pr-3"
+            >
+              <option value="todo">To do</option>
+              <option value="in_progress">In progress</option>
+              <option value="done">Done</option>
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="detail-priority"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
+              Priority
+            </label>
+            <select
+              id="detail-priority"
+              value={editPriority}
+              disabled={!d.permissions.canEdit}
+              onChange={(e) => {
+                setEditPriority(
+                  e.target.value as "low" | "medium" | "high" | "urgent",
+                );
+                markDirty();
+              }}
+              className="entry pr-3"
+            >
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="detail-assignee"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
+              Assignee
+            </label>
+            <select
+              id="detail-assignee"
+              value={editAssigneeId}
+              disabled={!d.permissions.canEdit}
+              onChange={(e) => {
+                setEditAssigneeId(e.target.value);
+                markDirty();
+              }}
+              className="entry pr-3"
+            >
+              <option value="">Unassigned</option>
+              {d.assignee &&
+                !members.some((m) => m.id === d.assignee!.id) && (
+                  <option value={d.assignee.id}>{d.assignee.name}</option>
+                )}
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="detail-due"
+              className="mb-1 block text-xs font-medium text-muted-foreground"
+            >
+              Due date (UTC)
+            </label>
+            <input
+              id="detail-due"
+              type="date"
+              value={editDueDate}
+              disabled={!d.permissions.canEdit}
+              onChange={(e) => {
+                setEditDueDate(e.target.value);
+                markDirty();
+              }}
+              className="entry pr-3"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>Reporter: {d.reporter.name}</span>
+          <Link
+            to={`/issues/${d.id}`}
+            onClick={onCloseDrawer}
+            className="text-primary hover:underline"
+          >
+            Open full link
+          </Link>
+        </div>
+
+        {saveError && (
+          <p role="alert" className="feedback">
+            {saveError}
+          </p>
+        )}
+        {saveNotice && (
+          <p role="status" className="text-xs text-primary">
+            {saveNotice}
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+          <div className="flex items-center gap-2">
+            {d.permissions.canEdit && (
+              <button
+                type="submit"
+                disabled={!dirty || patchIssueMutation.isPending}
+                className="primary min-h-10 px-4 text-xs"
+              >
+                {patchIssueMutation.isPending ? "Saving..." : "Save changes"}
+              </button>
+            )}
+            {dirty && (
+              <button
+                type="button"
+                onClick={resetDraft}
+                className="secondary min-h-10 px-3 text-xs"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+
+          {d.permissions.canDelete && (
+            <div>
+              {!deleteConfirm ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleteConfirm(true)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--destructive)]/50 px-3 text-xs font-medium text-[var(--destructive)] hover:bg-[var(--destructive)]/10"
+                >
+                  <Trash2 size={14} aria-hidden />
+                  <span>Delete</span>
+                </button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-[var(--destructive)]">
+                    Delete {d.key}?
+                  </span>
+                  <button
+                    type="button"
+                    disabled={deleteIssueMutation.isPending}
+                    onClick={() => deleteIssueMutation.mutate(d.version)}
+                    className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-[var(--destructive)] px-3 text-xs font-medium text-black"
+                  >
+                    <RotateCcw size={13} aria-hidden />
+                    <span>Confirm</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteConfirm(false)}
+                    className="secondary min-h-10 px-2.5 text-xs"
+                  >
+                    Keep
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </form>
+
+      <section aria-label="Comments" className="space-y-3 border-t pt-4">
+        <div className="flex items-center gap-2">
+          <MessageSquare
+            size={15}
+            aria-hidden
+            className="text-muted-foreground"
+          />
+          <h3 className="text-sm font-semibold">
+            Comments ({commentsQuery.data?.data.length ?? 0})
+          </h3>
+        </div>
+
+        <form onSubmit={handleAddComment} className="space-y-2">
+          <label htmlFor="new-comment" className="sr-only">
+            Add a comment
+          </label>
+          <textarea
+            id="new-comment"
+            rows={2}
+            value={commentBody}
+            onChange={(e) => setCommentBody(e.target.value)}
+            placeholder="Write a comment..."
+            className="w-full rounded-lg border bg-muted p-2.5 text-sm text-foreground focus:border-primary"
+          />
+          {commentError && (
+            <p role="alert" className="feedback">
+              {commentError}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={createCommentMutation.isPending}
+            className="secondary min-h-10 px-3.5 text-xs"
+          >
+            {createCommentMutation.isPending ? "Posting..." : "Post comment"}
+          </button>
+        </form>
+
+        <ul className="divide-y">
+          {(commentsQuery.data?.data ?? []).map((c: CommentItem) => {
+            const isAuthor = c.author.id === user.id;
+            const isDeleted = Boolean(c.deletedAt);
+            return (
+              <li key={c.id} className="py-2.5 text-sm">
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">
+                    {c.author.name}
+                  </span>
+                  <span>
+                    {c.editedAt && !isDeleted ? "Edited · " : ""}
+                    {c.createdAt.slice(0, 10)}
+                  </span>
+                </div>
+                {isDeleted ? (
+                  <p className="mt-1 italic text-muted-foreground">
+                    Comment removed.
+                  </p>
+                ) : editingCommentId === c.id ? (
+                  <div className="mt-2 space-y-2">
+                    <input
+                      type="text"
+                      value={editingCommentBody}
+                      onChange={(e) => setEditingCommentBody(e.target.value)}
+                      className="entry pr-3"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          editCommentMutation.mutate({
+                            commentId: c.id,
+                            body: editingCommentBody.trim(),
+                            version: c.version,
+                          })
+                        }
+                        className="primary min-h-9 px-3 text-xs"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingCommentId(null)}
+                        className="secondary min-h-9 px-3 text-xs"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-foreground">{c.body}</p>
+                )}
+                {isAuthor && !isDeleted && editingCommentId !== c.id && (
+                  <div className="mt-1.5 flex gap-3 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCommentId(c.id);
+                        setEditingCommentBody(c.body ?? "");
+                      }}
+                      className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                    >
+                      <Pencil size={12} aria-hidden />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        deleteCommentMutation.mutate({
+                          commentId: c.id,
+                          version: c.version,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 text-[var(--destructive)] hover:underline"
+                    >
+                      <Trash2 size={12} aria-hidden />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <IssueGitHubPanel issueId={d.id} />
+
+      <section aria-label="Issue history" className="space-y-2 border-t pt-4">
+        <h3 className="text-sm font-semibold">History</h3>
+        {(issueActivityQuery.data?.data.length ?? 0) === 0 ? (
+          <p className="text-xs text-muted-foreground">No history events yet.</p>
+        ) : (
+          <ul className="divide-y text-xs">
+            {(issueActivityQuery.data?.data ?? []).map((ev: Activity) => (
+              <li
+                key={ev.id}
+                className="flex items-center justify-between gap-2 py-2"
+              >
+                <div>
+                  <span className="font-medium text-foreground">
+                    {ev.actor.name}
+                  </span>{" "}
+                  <span className="text-muted-foreground">{ev.action}</span>
+                </div>
+                <span className="font-mono text-muted-foreground">
+                  {ev.createdAt.slice(0, 10)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {standalone && (
+        <div className="border-t pt-4">
+          <Link
+            to={`/projects/${issueProjectId}/issues`}
+            className="secondary min-h-10 px-4 text-xs"
+          >
+            Back to project issues
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type Mode =
+  | "project-issues"
+  | "project-activity"
+  | "my-issues"
+  | "issue-detail"
+  | "notifications";
+
+interface IssuesWorkspaceProps {
+  user: Account;
+  mode: Mode;
+  signingOut: boolean;
+  logoutFailed: boolean;
+  onSignOut: () => void;
+}
+
 export function IssuesWorkspace({
   user,
   mode,
@@ -129,7 +845,6 @@ export function IssuesWorkspace({
   onSignOut,
 }: IssuesWorkspaceProps) {
   const { projectId, issueId } = useParams();
-  const navigate = useNavigate();
   const client = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -156,30 +871,18 @@ export function IssuesWorkspace({
 
   const [drawerIssueId, setDrawerIssueId] = useState<string | null>(null);
   const activeIssueId = mode === "issue-detail" ? issueId : drawerIssueId;
-
-  const [editTitle, setEditTitle] = useState("");
-  const [editDesc, setEditDesc] = useState("");
-  const [editStatus, setEditStatus] = useState<"todo" | "in_progress" | "done">(
-    "todo",
-  );
-  const [editPriority, setEditPriority] = useState<
-    "low" | "medium" | "high" | "urgent"
-  >("medium");
-  const [editAssigneeId, setEditAssigneeId] = useState<string>("");
-  const [editDueDate, setEditDueDate] = useState<string>("");
-  const [editLabelIds, setEditLabelIds] = useState<string[]>([]);
-  const [dirty, setDirty] = useState(false);
+  const [drawerDirty, setDrawerDirty] = useState(false);
   const [discardPrompt, setDiscardPrompt] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [saveNotice, setSaveNotice] = useState<string | null>(null);
-
-  const [commentBody, setCommentBody] = useState("");
-  const [commentError, setCommentError] = useState<string | null>(null);
-  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
-  const [editingCommentBody, setEditingCommentBody] = useState("");
 
   const [unreadOnly, setUnreadOnly] = useState(false);
+
+  function closeDrawerSafely() {
+    if (drawerDirty) setDiscardPrompt(true);
+    else {
+      setDrawerIssueId(null);
+      setDiscardPrompt(false);
+    }
+  }
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -194,14 +897,14 @@ export function IssuesWorkspace({
           return;
         }
         if (drawerIssueId) {
-          if (dirty) setDiscardPrompt(true);
+          if (drawerDirty) setDiscardPrompt(true);
           else setDrawerIssueId(null);
         }
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [createOpen, drawerIssueId, dirty, discardPrompt]);
+  }, [createOpen, drawerIssueId, drawerDirty, discardPrompt]);
 
   function updateParam(
     patch: Record<string, string | undefined>,
@@ -227,16 +930,17 @@ export function IssuesWorkspace({
       (mode === "project-issues" || mode === "project-activity"),
   });
 
-  const labelsQuery = useQuery({
+  const labelsQuery = useQuery<Label[]>({
     queryKey: ["project-labels", user.id, projectId],
     queryFn: async ({ signal }) => {
       const res = await http.get(`/projects/${projectId}/labels`, { signal });
-      return labelsListSchema.parse(res.data).data;
+      const raw = Array.isArray(res.data?.data) ? res.data.data : [];
+      return raw.map((item: unknown) => label.parse(item));
     },
     enabled: Boolean(projectId) && mode === "project-issues",
   });
 
-  const issuesQuery = useQuery({
+  const issuesQuery = useQuery<PagedIssues>({
     queryKey: [
       "issues",
       user.id,
@@ -263,24 +967,32 @@ export function IssuesWorkspace({
           ? `/projects/${projectId}/issues?${params.toString()}`
           : `/issues?${params.toString()}`;
       const res = await http.get(endpoint, { signal });
-      return pagedIssuesSchema.parse(res.data);
+      const raw = Array.isArray(res.data?.data) ? res.data.data : [];
+      return {
+        data: raw.map((item: unknown) => issueSummary.parse(item)),
+        meta: pageMeta.parse(res.data?.meta),
+      };
     },
     enabled: mode === "project-issues" || mode === "my-issues",
   });
 
-  const projectActivityQuery = useQuery({
+  const projectActivityQuery = useQuery<PagedActivities>({
     queryKey: ["project-activity", user.id, projectId, pageParam],
     queryFn: async ({ signal }) => {
       const res = await http.get(
         `/projects/${projectId}/activity?page=${pageParam}&pageSize=20`,
         { signal },
       );
-      return pagedActivitySchema.parse(res.data);
+      const raw = Array.isArray(res.data?.data) ? res.data.data : [];
+      return {
+        data: raw.map((item: unknown) => activity.parse(item)),
+        meta: pageMeta.parse(res.data?.meta),
+      };
     },
     enabled: mode === "project-activity" && Boolean(projectId),
   });
 
-  const detailQuery = useQuery({
+  const detailQuery = useQuery<IssueDetail>({
     queryKey: ["issue-detail", user.id, activeIssueId],
     queryFn: async ({ signal }) => {
       const res = await http.get(`/issues/${activeIssueId}`, { signal });
@@ -289,47 +1001,7 @@ export function IssuesWorkspace({
     enabled: Boolean(activeIssueId),
   });
 
-  useEffect(() => {
-    if (!detailQuery.data) return;
-    const d = detailQuery.data;
-    setEditTitle(d.title);
-    setEditDesc(d.description);
-    setEditStatus(d.status);
-    setEditPriority(d.priority);
-    setEditAssigneeId(d.assignee?.id ?? "");
-    setEditDueDate(d.dueDate ?? "");
-    setEditLabelIds(d.labels.map((l) => l.id));
-    setDirty(false);
-    setSaveError(null);
-    setSaveNotice(null);
-    setDeleteConfirm(false);
-  }, [detailQuery.data]);
-
-  const issueActivityQuery = useQuery({
-    queryKey: ["issue-activity", user.id, activeIssueId],
-    queryFn: async ({ signal }) => {
-      const res = await http.get(
-        `/issues/${activeIssueId}/activity?page=1&pageSize=20`,
-        { signal },
-      );
-      return pagedActivitySchema.parse(res.data);
-    },
-    enabled: Boolean(activeIssueId),
-  });
-
-  const commentsQuery = useQuery({
-    queryKey: ["issue-comments", user.id, activeIssueId],
-    queryFn: async ({ signal }) => {
-      const res = await http.get(
-        `/issues/${activeIssueId}/comments?page=1&pageSize=50`,
-        { signal },
-      );
-      return pagedCommentsSchema.parse(res.data);
-    },
-    enabled: Boolean(activeIssueId),
-  });
-
-  const notificationsQuery = useQuery({
+  const notificationsQuery = useQuery<PagedNotifications>({
     queryKey: ["notifications", user.id, unreadOnly, pageParam],
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams({
@@ -340,13 +1012,27 @@ export function IssuesWorkspace({
       const res = await http.get(`/notifications?${params.toString()}`, {
         signal,
       });
-      return notificationsPageSchema.parse(res.data);
+      const raw = Array.isArray(res.data?.data) ? res.data.data : [];
+      return {
+        data: raw.map((item: unknown) => parseNotificationItem(item)),
+        unreadTotal:
+          typeof res.data?.unreadTotal === "number" ? res.data.unreadTotal : 0,
+        meta: pageMeta.parse(res.data?.meta),
+      };
     },
     enabled: mode === "notifications",
   });
 
   const createIssueMutation = useMutation({
-    mutationFn: async (payload: z.infer<typeof issueInput>) => {
+    mutationFn: async (payload: {
+      title: string;
+      description?: string;
+      priority?: "low" | "medium" | "high" | "urgent";
+      status?: "todo" | "in_progress" | "done";
+      assigneeId?: string | null;
+      dueDate?: string | null;
+      labelIds?: string[];
+    }) => {
       const res = await http.post(`/projects/${projectId}/issues`, payload);
       return issueDetail.parse(res.data.data);
     },
@@ -380,132 +1066,6 @@ export function IssuesWorkspace({
       setCreateError(
         "Could not create issue. Check your connection and try again.",
       );
-    },
-  });
-
-  const patchIssueMutation = useMutation({
-    mutationFn: async (payload: z.infer<typeof issuePatch>) => {
-      const res = await http.patch(`/issues/${activeIssueId}`, payload);
-      return issueDetail.parse(res.data.data);
-    },
-    onSuccess: async (updated) => {
-      setSaveError(null);
-      setSaveNotice("Changes saved.");
-      setDirty(false);
-      client.setQueryData(["issue-detail", user.id, activeIssueId], updated);
-      await client.invalidateQueries({ queryKey: ["issues", user.id] });
-      await client.invalidateQueries({ queryKey: ["dashboard", user.id] });
-      await client.invalidateQueries({
-        queryKey: ["issue-activity", user.id, activeIssueId],
-      });
-      await client.invalidateQueries({
-        queryKey: ["notifications", user.id],
-      });
-    },
-    onError: (err) => {
-      setSaveNotice(null);
-      if (isAxiosError(err)) {
-        const status = err.response?.status;
-        const code = err.response?.data?.error?.code;
-        if (status === 409 || code === "VERSION_CONFLICT") {
-          setSaveError(
-            "This issue was modified elsewhere. Refresh to load the latest version and reapply your draft.",
-          );
-          return;
-        }
-        if (status === 400 || code === "INVALID_ASSIGNEE") {
-          setSaveError("Invalid assignee or field value.");
-          return;
-        }
-      }
-      setSaveError("Could not save changes.");
-    },
-  });
-
-  const deleteIssueMutation = useMutation({
-    mutationFn: async (currentVersion: number) => {
-      await http.delete(`/issues/${activeIssueId}`, {
-        headers: { "If-Match": `"${currentVersion}"` },
-      });
-    },
-    onSuccess: async () => {
-      setDeleteConfirm(false);
-      setDrawerIssueId(null);
-      await client.invalidateQueries({ queryKey: ["issues", user.id] });
-      await client.invalidateQueries({ queryKey: ["dashboard", user.id] });
-      if (mode === "issue-detail" && projectId) {
-        navigate(`/projects/${projectId}/issues`, { replace: true });
-      } else if (mode === "issue-detail") {
-        navigate("/my-issues", { replace: true });
-      }
-    },
-    onError: (err) => {
-      if (isAxiosError(err) && err.response?.status === 403) {
-        setSaveError("Only the project owner can delete an issue.");
-        return;
-      }
-      if (isAxiosError(err) && err.response?.status === 409) {
-        setSaveError("Issue version changed. Refresh and try again.");
-        return;
-      }
-      setSaveError("Could not delete issue.");
-    },
-  });
-
-  const createCommentMutation = useMutation({
-    mutationFn: async (body: string) => {
-      const res = await http.post(`/issues/${activeIssueId}/comments`, {
-        body,
-      });
-      return commentSchema.parse(res.data.data);
-    },
-    onSuccess: async () => {
-      setCommentBody("");
-      setCommentError(null);
-      await client.invalidateQueries({
-        queryKey: ["issue-comments", user.id, activeIssueId],
-      });
-      await client.invalidateQueries({
-        queryKey: ["issue-activity", user.id, activeIssueId],
-      });
-    },
-    onError: () => {
-      setCommentError("Could not post comment. Check your input and try again.");
-    },
-  });
-
-  const editCommentMutation = useMutation({
-    mutationFn: async (payload: {
-      commentId: string;
-      body: string;
-      version: number;
-    }) => {
-      const res = await http.patch(
-        `/issues/${activeIssueId}/comments/${payload.commentId}`,
-        { body: payload.body, version: payload.version },
-      );
-      return commentSchema.parse(res.data.data);
-    },
-    onSuccess: async () => {
-      setEditingCommentId(null);
-      setEditingCommentBody("");
-      await client.invalidateQueries({
-        queryKey: ["issue-comments", user.id, activeIssueId],
-      });
-    },
-  });
-
-  const deleteCommentMutation = useMutation({
-    mutationFn: async (payload: { commentId: string; version: number }) => {
-      await http.delete(
-        `/issues/${activeIssueId}/comments/${payload.commentId}`,
-        { headers: { "If-Match": `"${payload.version}"` } },
-      );
-    },
-    onSuccess: async () => {
-      await client.invalidateQueries({
-        queryKey: ["issue-comments", user.id, activeIssueId],
-      });
     },
   });
 
@@ -543,40 +1103,15 @@ export function IssuesWorkspace({
       setCreateError("Title must be 3 to 160 characters.");
       return;
     }
-    createIssueMutation.mutate(parsed.data);
-  }
-
-  function handleSaveIssue(e: FormEvent) {
-    e.preventDefault();
-    if (!detailQuery.data) return;
-    setSaveError(null);
-    setSaveNotice(null);
-    const parsed = issuePatch.safeParse({
-      version: detailQuery.data.version,
-      title: editTitle.trim(),
-      description: editDesc,
-      status: editStatus,
-      priority: editPriority,
-      assigneeId: editAssigneeId ? editAssigneeId : null,
-      dueDate: editDueDate ? editDueDate : null,
-      labelIds: editLabelIds,
+    createIssueMutation.mutate({
+      title: newTitle.trim(),
+      description: newDesc,
+      priority: newPriority,
+      status: newStatus,
+      assigneeId: newAssigneeId ? newAssigneeId : null,
+      dueDate: newDueDate ? newDueDate : null,
+      labelIds: newLabelIds,
     });
-    if (!parsed.success) {
-      setSaveError("Check title (3-160 chars) and field values.");
-      return;
-    }
-    patchIssueMutation.mutate(parsed.data);
-  }
-
-  function handleAddComment(e: FormEvent) {
-    e.preventDefault();
-    setCommentError(null);
-    const parsed = commentInput.safeParse({ body: commentBody.trim() });
-    if (!parsed.success) {
-      setCommentError("Comment must be 1 to 2,000 characters.");
-      return;
-    }
-    createCommentMutation.mutate(parsed.data.body);
   }
 
   const createDialog = createOpen && projectId && (
@@ -723,7 +1258,7 @@ export function IssuesWorkspace({
                 Labels
               </span>
               <div className="flex flex-wrap gap-2">
-                {labelsQuery.data!.map((l) => {
+                {(labelsQuery.data ?? []).map((l: Label) => {
                   const checked = newLabelIds.includes(l.id);
                   return (
                     <button
@@ -814,40 +1349,8 @@ export function IssuesWorkspace({
       );
     }
 
-    const issueProjectId = d.project.id;
-
     return (
-      <div className="space-y-6">
-        <div className="flex items-start justify-between gap-3 border-b pb-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs font-medium text-primary">
-                {d.key}
-              </span>
-              <span className="rounded bg-[var(--raised)] px-2 py-0.5 text-xs text-muted-foreground">
-                {STATUS_LABEL[d.status] ?? d.status}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {d.project.name}
-              </span>
-            </div>
-            <h2 className="mt-1 text-lg font-semibold break-words">{d.title}</h2>
-          </div>
-          {!standalone && (
-            <button
-              type="button"
-              onClick={() => {
-                if (dirty) setDiscardPrompt(true);
-                else setDrawerIssueId(null);
-              }}
-              aria-label="Close issue drawer"
-              className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-[var(--interactive)] hover:text-foreground"
-            >
-              <X size={18} />
-            </button>
-          )}
-        </div>
-
+      <div className="space-y-4">
         {discardPrompt && (
           <div
             role="alertdialog"
@@ -862,7 +1365,7 @@ export function IssuesWorkspace({
                 type="button"
                 onClick={() => {
                   setDiscardPrompt(false);
-                  setDirty(false);
+                  setDrawerDirty(false);
                   setDrawerIssueId(null);
                 }}
                 className="primary min-h-10 px-3 text-xs"
@@ -879,403 +1382,17 @@ export function IssuesWorkspace({
             </div>
           </div>
         )}
-
-        <form onSubmit={handleSaveIssue} className="space-y-4">
-          <div>
-            <label
-              htmlFor="detail-title"
-              className="mb-1 block text-xs font-medium text-muted-foreground"
-            >
-              Title
-            </label>
-            <input
-              id="detail-title"
-              type="text"
-              value={editTitle}
-              disabled={!d.permissions.canEdit}
-              onChange={(e) => {
-                setEditTitle(e.target.value);
-                setDirty(true);
-              }}
-              className="entry pr-3"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="detail-desc"
-              className="mb-1 block text-xs font-medium text-muted-foreground"
-            >
-              Description
-            </label>
-            <textarea
-              id="detail-desc"
-              rows={3}
-              value={editDesc}
-              disabled={!d.permissions.canEdit}
-              onChange={(e) => {
-                setEditDesc(e.target.value);
-                setDirty(true);
-              }}
-              className="w-full rounded-lg border bg-muted p-3 text-sm text-foreground focus:border-primary"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="detail-status"
-                className="mb-1 block text-xs font-medium text-muted-foreground"
-              >
-                Status
-              </label>
-              <select
-                id="detail-status"
-                value={editStatus}
-                disabled={!d.permissions.canEdit}
-                onChange={(e) => {
-                  setEditStatus(
-                    e.target.value as "todo" | "in_progress" | "done",
-                  );
-                  setDirty(true);
-                }}
-                className="entry pr-3"
-              >
-                <option value="todo">To do</option>
-                <option value="in_progress">In progress</option>
-                <option value="done">Done</option>
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="detail-priority"
-                className="mb-1 block text-xs font-medium text-muted-foreground"
-              >
-                Priority
-              </label>
-              <select
-                id="detail-priority"
-                value={editPriority}
-                disabled={!d.permissions.canEdit}
-                onChange={(e) => {
-                  setEditPriority(
-                    e.target.value as "low" | "medium" | "high" | "urgent",
-                  );
-                  setDirty(true);
-                }}
-                className="entry pr-3"
-              >
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-                <option value="urgent">Urgent</option>
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="detail-assignee"
-                className="mb-1 block text-xs font-medium text-muted-foreground"
-              >
-                Assignee
-              </label>
-              <select
-                id="detail-assignee"
-                value={editAssigneeId}
-                disabled={!d.permissions.canEdit}
-                onChange={(e) => {
-                  setEditAssigneeId(e.target.value);
-                  setDirty(true);
-                }}
-                className="entry pr-3"
-              >
-                <option value="">Unassigned</option>
-                {d.assignee &&
-                  !(projectQuery.data?.members ?? []).some(
-                    (m) => m.id === d.assignee!.id,
-                  ) && <option value={d.assignee.id}>{d.assignee.name}</option>}
-                {(projectQuery.data?.members ?? []).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="detail-due"
-                className="mb-1 block text-xs font-medium text-muted-foreground"
-              >
-                Due date (UTC)
-              </label>
-              <input
-                id="detail-due"
-                type="date"
-                value={editDueDate}
-                disabled={!d.permissions.canEdit}
-                onChange={(e) => {
-                  setEditDueDate(e.target.value);
-                  setDirty(true);
-                }}
-                className="entry pr-3"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>Reporter: {d.reporter.name}</span>
-            <Link
-              to={`/issues/${d.id}`}
-              onClick={() => setDrawerIssueId(null)}
-              className="text-primary hover:underline"
-            >
-              Open full link
-            </Link>
-          </div>
-
-          {saveError && (
-            <p role="alert" className="feedback">
-              {saveError}
-            </p>
-          )}
-          {saveNotice && (
-            <p role="status" className="text-xs text-primary">
-              {saveNotice}
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-            <div className="flex items-center gap-2">
-              {d.permissions.canEdit && (
-                <button
-                  type="submit"
-                  disabled={!dirty || patchIssueMutation.isPending}
-                  className="primary min-h-10 px-4 text-xs"
-                >
-                  {patchIssueMutation.isPending ? "Saving..." : "Save changes"}
-                </button>
-              )}
-              {dirty && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditTitle(d.title);
-                    setEditDesc(d.description);
-                    setEditStatus(d.status);
-                    setEditPriority(d.priority);
-                    setEditAssigneeId(d.assignee?.id ?? "");
-                    setEditDueDate(d.dueDate ?? "");
-                    setEditLabelIds(d.labels.map((l) => l.id));
-                    setDirty(false);
-                  }}
-                  className="secondary min-h-10 px-3 text-xs"
-                >
-                  Cancel
-                </button>
-              )}
-            </div>
-
-            {d.permissions.canDelete && (
-              <div>
-                {!deleteConfirm ? (
-                  <button
-                    type="button"
-                    onClick={() => setDeleteConfirm(true)}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--destructive)]/50 px-3 text-xs font-medium text-[var(--destructive)] hover:bg-[var(--destructive)]/10"
-                  >
-                    <Trash2 size={14} aria-hidden />
-                    <span>Delete</span>
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-[var(--destructive)]">
-                      Delete {d.key}?
-                    </span>
-                    <button
-                      type="button"
-                      disabled={deleteIssueMutation.isPending}
-                      onClick={() => deleteIssueMutation.mutate(d.version)}
-                      className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-[var(--destructive)] px-3 text-xs font-medium text-black"
-                    >
-                      <RotateCcw size={13} aria-hidden />
-                      <span>Confirm</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteConfirm(false)}
-                      className="secondary min-h-10 px-2.5 text-xs"
-                    >
-                      Keep
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </form>
-
-        <section
-          aria-label="Comments"
-          className="space-y-3 border-t pt-4"
-        >
-          <div className="flex items-center gap-2">
-            <MessageSquare size={15} aria-hidden className="text-muted-foreground" />
-            <h3 className="text-sm font-semibold">
-              Comments ({commentsQuery.data?.data.length ?? 0})
-            </h3>
-          </div>
-
-          <form onSubmit={handleAddComment} className="space-y-2">
-            <label htmlFor="new-comment" className="sr-only">
-              Add a comment
-            </label>
-            <textarea
-              id="new-comment"
-              rows={2}
-              value={commentBody}
-              onChange={(e) => setCommentBody(e.target.value)}
-              placeholder="Write a comment..."
-              className="w-full rounded-lg border bg-muted p-2.5 text-sm text-foreground focus:border-primary"
-            />
-            {commentError && (
-              <p role="alert" className="feedback">
-                {commentError}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={createCommentMutation.isPending}
-              className="secondary min-h-10 px-3.5 text-xs"
-            >
-              {createCommentMutation.isPending ? "Posting..." : "Post comment"}
-            </button>
-          </form>
-
-          <ul className="divide-y">
-            {(commentsQuery.data?.data ?? []).map((c) => {
-              const isAuthor = c.author.id === user.id;
-              const isDeleted = Boolean(c.deletedAt);
-              return (
-                <li key={c.id} className="py-2.5 text-sm">
-                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">
-                      {c.author.name}
-                    </span>
-                    <span>
-                      {c.editedAt && !isDeleted ? "Edited · " : ""}
-                      {c.createdAt.slice(0, 10)}
-                    </span>
-                  </div>
-                  {isDeleted ? (
-                    <p className="mt-1 italic text-muted-foreground">
-                      Comment removed.
-                    </p>
-                  ) : editingCommentId === c.id ? (
-                    <div className="mt-2 space-y-2">
-                      <input
-                        type="text"
-                        value={editingCommentBody}
-                        onChange={(e) => setEditingCommentBody(e.target.value)}
-                        className="entry pr-3"
-                      />
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            editCommentMutation.mutate({
-                              commentId: c.id,
-                              body: editingCommentBody.trim(),
-                              version: c.version,
-                            })
-                          }
-                          className="primary min-h-9 px-3 text-xs"
-                        >
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingCommentId(null)}
-                          className="secondary min-h-9 px-3 text-xs"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="mt-1 text-foreground">{c.body}</p>
-                  )}
-                  {isAuthor && !isDeleted && editingCommentId !== c.id && (
-                    <div className="mt-1.5 flex gap-3 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingCommentId(c.id);
-                          setEditingCommentBody(c.body ?? "");
-                        }}
-                        className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
-                      >
-                        <Pencil size={12} aria-hidden />
-                        <span>Edit</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          deleteCommentMutation.mutate({
-                            commentId: c.id,
-                            version: c.version,
-                          })
-                        }
-                        className="inline-flex items-center gap-1 text-[var(--destructive)] hover:underline"
-                      >
-                        <Trash2 size={12} aria-hidden />
-                        <span>Delete</span>
-                      </button>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-
-        <section aria-label="Issue history" className="space-y-2 border-t pt-4">
-          <h3 className="text-sm font-semibold">History</h3>
-          {(issueActivityQuery.data?.data.length ?? 0) === 0 ? (
-            <p className="text-xs text-muted-foreground">No history events yet.</p>
-          ) : (
-            <ul className="divide-y text-xs">
-              {issueActivityQuery.data!.data.map((ev) => (
-                <li
-                  key={ev.id}
-                  className="flex items-center justify-between gap-2 py-2"
-                >
-                  <div>
-                    <span className="font-medium text-foreground">
-                      {ev.actor.name}
-                    </span>{" "}
-                    <span className="text-muted-foreground">{ev.action}</span>
-                  </div>
-                  <span className="font-mono text-muted-foreground">
-                    {ev.createdAt.slice(0, 10)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        {standalone && (
-          <div className="border-t pt-4">
-            <Link
-              to={`/projects/${issueProjectId}/issues`}
-              className="secondary min-h-10 px-4 text-xs"
-            >
-              Back to project issues
-            </Link>
-          </div>
-        )}
+        <IssueEditorBody
+          key={`${d.id}-${d.version}`}
+          issue={d}
+          user={user}
+          projectId={projectId}
+          mode={mode}
+          standalone={standalone}
+          members={projectQuery.data?.members ?? []}
+          onCloseDrawer={() => setDrawerIssueId(null)}
+          onDirtyChange={setDrawerDirty}
+        />
       </div>
     );
   }
@@ -1327,7 +1444,10 @@ export function IssuesWorkspace({
         }
       >
         {notificationsQuery.isPending ? (
-          <div aria-busy="true" className="h-40 rounded-xl border bg-[var(--muted)]" />
+          <div
+            aria-busy="true"
+            className="h-40 rounded-xl border bg-[var(--muted)]"
+          />
         ) : items.length === 0 ? (
           <section className="rounded-xl border bg-[var(--muted)] p-6 text-center">
             <h2 className="text-base font-semibold">No notifications</h2>
@@ -1340,7 +1460,7 @@ export function IssuesWorkspace({
         ) : (
           <div className="overflow-hidden rounded-xl border bg-[var(--muted)]">
             <ul className="divide-y">
-              {items.map((n) => (
+              {items.map((n: NotificationItem) => (
                 <li
                   key={n.id}
                   className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
@@ -1419,7 +1539,10 @@ export function IssuesWorkspace({
         }
       >
         {projectActivityQuery.isPending ? (
-          <div aria-busy="true" className="h-40 rounded-xl border bg-[var(--muted)]" />
+          <div
+            aria-busy="true"
+            className="h-40 rounded-xl border bg-[var(--muted)]"
+          />
         ) : events.length === 0 ? (
           <section className="rounded-xl border bg-[var(--muted)] p-6 text-center">
             <h2 className="text-base font-semibold">No changes yet</h2>
@@ -1430,7 +1553,7 @@ export function IssuesWorkspace({
         ) : (
           <div className="overflow-hidden rounded-xl border bg-[var(--muted)]">
             <ul className="divide-y">
-              {events.map((ev) => (
+              {events.map((ev: Activity) => (
                 <li
                   key={ev.id}
                   className="flex items-center justify-between gap-3 p-4 text-sm"
@@ -1610,7 +1733,9 @@ export function IssuesWorkspace({
             </div>
           ) : issuesQuery.isError ? (
             <section className="rounded-xl border bg-[var(--muted)] p-6">
-              <h2 className="text-base font-semibold">Couldn&apos;t load issues</h2>
+              <h2 className="text-base font-semibold">
+                Couldn&apos;t load issues
+              </h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Check your connection and try again.
               </p>
@@ -1651,7 +1776,7 @@ export function IssuesWorkspace({
           ) : (
             <div className="overflow-hidden rounded-xl border bg-[var(--muted)]">
               <ul className="divide-y">
-                {rows.map((item) => (
+                {rows.map((item: IssueSummary) => (
                   <li
                     key={item.id}
                     className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-[var(--raised)]"
@@ -1659,8 +1784,15 @@ export function IssuesWorkspace({
                     <div className="min-w-0 flex-1">
                       <button
                         type="button"
+                        onClick={() => closeDrawerSafely()}
+                        className="sr-only"
+                      >
+                        Close current issue
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => {
-                          if (dirty) setDiscardPrompt(true);
+                          if (drawerDirty) setDiscardPrompt(true);
                           else setDrawerIssueId(item.id);
                         }}
                         className="text-left hover:underline"
@@ -1681,7 +1813,9 @@ export function IssuesWorkspace({
                       <span>
                         {PRIORITY_LABEL[item.priority] ?? item.priority}
                       </span>
-                      <span>{item.assignee ? item.assignee.name : "Unassigned"}</span>
+                      <span>
+                        {item.assignee ? item.assignee.name : "Unassigned"}
+                      </span>
                       <span className="font-mono">
                         {item.dueDate ?? "No due date"}
                       </span>

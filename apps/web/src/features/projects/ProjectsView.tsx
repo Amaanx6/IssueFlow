@@ -4,28 +4,31 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { FolderPlus, UserPlus, X } from "lucide-react";
 import {
+  pageMeta,
   projectDetail,
   projectInput,
   projectSummary,
   type Account,
+  type ProjectDetail,
+  type ProjectSummary,
 } from "@issueflow/shared";
-import { z } from "zod";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
+import { ProjectGitHubSection } from "@/features/github/GitHubPanels";
 import { http } from "@/lib/http";
 
-const pagedProjectsSchema = z.object({
-  data: z.array(projectSummary),
-  meta: z.object({
-    page: z.number(),
-    pageSize: z.number(),
-    total: z.number(),
-    totalPages: z.number(),
-  }),
-});
+type PagedProjects = {
+  data: ProjectSummary[];
+  meta: { page: number; pageSize: number; total: number; totalPages: number };
+};
 
-const detailSchema = z.object({
-  data: projectDetail,
-});
+function parsePagedProjects(raw: unknown): PagedProjects {
+  const obj = (raw ?? {}) as { data?: unknown; meta?: unknown };
+  const rows = Array.isArray(obj.data) ? obj.data : [];
+  return {
+    data: rows.map((item) => projectSummary.parse(item)),
+    meta: pageMeta.parse(obj.meta),
+  };
+}
 
 function suggestKey(name: string) {
   const cleaned = name
@@ -35,6 +38,116 @@ function suggestKey(name: string) {
   if (!cleaned) return "";
   const first = /^[A-Z]/.test(cleaned) ? cleaned : "P" + cleaned.slice(0, 7);
   return first.length >= 2 ? first : (first + "1").slice(0, 8);
+}
+
+interface ProjectSettingsFormProps {
+  project: ProjectDetail;
+  projectId: string;
+  userId: string;
+}
+
+function ProjectSettingsForm({
+  project,
+  projectId,
+  userId,
+}: ProjectSettingsFormProps) {
+  const client = useQueryClient();
+  const [editName, setEditName] = useState(project.name);
+  const [editDescription, setEditDescription] = useState(project.description);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editNotice, setEditNotice] = useState<string | null>(null);
+
+  const updateMutation = useMutation({
+    mutationFn: async (payload: {
+      version: number;
+      name: string;
+      description: string;
+    }) => {
+      const res = await http.patch(`/projects/${projectId}`, payload);
+      return projectDetail.parse(res.data.data);
+    },
+    onSuccess: async (updated) => {
+      setEditError(null);
+      setEditNotice("Project details saved.");
+      client.setQueryData(["project", userId, projectId], updated);
+      await client.invalidateQueries({ queryKey: ["projects", userId] });
+    },
+    onError: (err) => {
+      setEditNotice(null);
+      if (isAxiosError(err) && err.response?.status === 409) {
+        setEditError("Project changed on the server. Refresh and try again.");
+        return;
+      }
+      setEditError("Could not save project changes.");
+    },
+  });
+
+  function handleEditSubmit(e: FormEvent) {
+    e.preventDefault();
+    setEditError(null);
+    setEditNotice(null);
+    updateMutation.mutate({
+      version: project.version,
+      name: editName.trim(),
+      description: editDescription.trim(),
+    });
+  }
+
+  return (
+    <section className="rounded-xl border bg-[var(--muted)] p-4">
+      <h2 className="mb-3 text-sm font-semibold">Project settings</h2>
+      <form onSubmit={handleEditSubmit} className="space-y-4">
+        <div>
+          <label
+            htmlFor="edit-project-name"
+            className="mb-1.5 block text-xs font-medium text-muted-foreground"
+          >
+            Project name
+          </label>
+          <input
+            id="edit-project-name"
+            type="text"
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            required
+            className="entry pr-3"
+          />
+        </div>
+        <div>
+          <label
+            htmlFor="edit-project-desc"
+            className="mb-1.5 block text-xs font-medium text-muted-foreground"
+          >
+            Description
+          </label>
+          <textarea
+            id="edit-project-desc"
+            rows={3}
+            value={editDescription}
+            onChange={(e) => setEditDescription(e.target.value)}
+            className="w-full rounded-lg border bg-muted p-3 text-sm text-foreground focus:border-primary"
+          />
+        </div>
+        {editError && (
+          <p role="alert" className="feedback">
+            {editError}
+          </p>
+        )}
+        {editNotice && (
+          <p role="status" className="text-xs text-primary">
+            {editNotice}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={updateMutation.isPending}
+          className="secondary min-h-11 px-4 text-sm"
+        >
+          {updateMutation.isPending ? "Saving..." : "Save changes"}
+        </button>
+      </form>
+    </section>
+  );
 }
 
 interface ProjectsViewProps {
@@ -57,30 +170,22 @@ export function ProjectsView({
   const client = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [createOpen, setCreateOpen] = useState(searchParams.get("new") === "1");
+  const [createDismissed, setCreateDismissed] = useState(false);
+  const createOpen = searchParams.get("new") === "1" && !createDismissed;
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [keyEdited, setKeyEdited] = useState(false);
   const [description, setDescription] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [editName, setEditName] = useState("");
-  const [editDescription, setEditDescription] = useState("");
-  const [editError, setEditError] = useState<string | null>(null);
-  const [editNotice, setEditNotice] = useState<string | null>(null);
-
   const [memberEmail, setMemberEmail] = useState("");
   const [memberError, setMemberError] = useState<string | null>(null);
   const [memberNotice, setMemberNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (searchParams.get("new") === "1") setCreateOpen(true);
-  }, [searchParams]);
-
-  useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape" && createOpen) {
-        setCreateOpen(false);
+        setCreateDismissed(true);
         setFormError(null);
       }
     }
@@ -88,32 +193,25 @@ export function ProjectsView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [createOpen]);
 
-  const listQuery = useQuery({
+  const listQuery = useQuery<PagedProjects>({
     queryKey: ["projects", user.id, "active"],
     queryFn: async ({ signal }) => {
       const res = await http.get("/projects?state=active&page=1&pageSize=50", {
         signal,
       });
-      return pagedProjectsSchema.parse(res.data);
+      return parsePagedProjects(res.data);
     },
     enabled: mode === "directory",
   });
 
-  const detailQuery = useQuery({
+  const detailQuery = useQuery<ProjectDetail>({
     queryKey: ["project", user.id, projectId],
     queryFn: async ({ signal }) => {
       const res = await http.get(`/projects/${projectId}`, { signal });
-      return detailSchema.parse(res.data).data;
+      return projectDetail.parse(res.data.data);
     },
     enabled: mode === "members" && Boolean(projectId),
   });
-
-  useEffect(() => {
-    if (detailQuery.data) {
-      setEditName(detailQuery.data.name);
-      setEditDescription(detailQuery.data.description);
-    }
-  }, [detailQuery.data]);
 
   const createMutation = useMutation({
     mutationFn: async (payload: {
@@ -122,10 +220,10 @@ export function ProjectsView({
       description?: string;
     }) => {
       const res = await http.post("/projects", payload);
-      return detailSchema.parse(res.data).data;
+      return projectDetail.parse(res.data.data);
     },
     onSuccess: async (created) => {
-      setCreateOpen(false);
+      setCreateDismissed(false);
       setName("");
       setKey("");
       setKeyEdited(false);
@@ -151,32 +249,9 @@ export function ProjectsView({
           return;
         }
       }
-      setFormError("Could not create project. Check your connection and try again.");
-    },
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: async (payload: {
-      version: number;
-      name: string;
-      description: string;
-    }) => {
-      const res = await http.patch(`/projects/${projectId}`, payload);
-      return detailSchema.parse(res.data).data;
-    },
-    onSuccess: async (updated) => {
-      setEditError(null);
-      setEditNotice("Project details saved.");
-      client.setQueryData(["project", user.id, projectId], updated);
-      await client.invalidateQueries({ queryKey: ["projects", user.id] });
-    },
-    onError: (err) => {
-      setEditNotice(null);
-      if (isAxiosError(err) && err.response?.status === 409) {
-        setEditError("Project changed on the server. Refresh and try again.");
-        return;
-      }
-      setEditError("Could not save project changes.");
+      setFormError(
+        "Could not create project. Check your connection and try again.",
+      );
     },
   });
 
@@ -184,7 +259,7 @@ export function ProjectsView({
     mutationFn: async (payload: { email: string; version: number }) => {
       await http.post(`/projects/${projectId}/members`, payload);
       const refreshed = await http.get(`/projects/${projectId}`);
-      return detailSchema.parse(refreshed.data).data;
+      return projectDetail.parse(refreshed.data.data);
     },
     onSuccess: async (refreshed) => {
       setMemberEmail("");
@@ -199,7 +274,9 @@ export function ProjectsView({
         const status = err.response?.status;
         const code = err.response?.data?.error?.code;
         if (status === 404 || code === "ACCOUNT_NOT_FOUND") {
-          setMemberError("No account found with that email. They must register first.");
+          setMemberError(
+            "No account found with that email. They must register first.",
+          );
           return;
         }
         if (status === 409 || code === "MEMBER_EXISTS") {
@@ -207,13 +284,31 @@ export function ProjectsView({
           return;
         }
         if (status === 429) {
-          setMemberError("Too many member lookups. Please wait and try again.");
+          setMemberError(
+            "Too many member lookups. Please wait and try again.",
+          );
           return;
         }
       }
       setMemberError("Could not add member. Check the email and try again.");
     },
   });
+
+  function openCreateModal() {
+    setCreateDismissed(false);
+    setFormError(null);
+    const next = new URLSearchParams(searchParams);
+    next.set("new", "1");
+    setSearchParams(next, { replace: true });
+  }
+
+  function closeCreateModal() {
+    setCreateDismissed(true);
+    setFormError(null);
+    const next = new URLSearchParams(searchParams);
+    next.delete("new");
+    setSearchParams(next, { replace: true });
+  }
 
   function handleNameChange(value: string) {
     setName(value);
@@ -235,18 +330,6 @@ export function ProjectsView({
       return;
     }
     createMutation.mutate(parsed.data);
-  }
-
-  function handleEditSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!detailQuery.data) return;
-    setEditError(null);
-    setEditNotice(null);
-    updateMutation.mutate({
-      version: detailQuery.data.version,
-      name: editName.trim(),
-      description: editDescription.trim(),
-    });
   }
 
   function handleAddMember(e: FormEvent) {
@@ -274,10 +357,7 @@ export function ProjectsView({
           </h2>
           <button
             type="button"
-            onClick={() => {
-              setCreateOpen(false);
-              setFormError(null);
-            }}
+            onClick={closeCreateModal}
             aria-label="Close modal"
             className="grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-[var(--interactive)] hover:text-foreground"
           >
@@ -345,10 +425,7 @@ export function ProjectsView({
           <div className="flex items-center justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => {
-                setCreateOpen(false);
-                setFormError(null);
-              }}
+              onClick={closeCreateModal}
               className="secondary min-h-11 px-4 text-sm"
             >
               Cancel
@@ -394,14 +471,20 @@ export function ProjectsView({
         }
       >
         {detailQuery.isPending ? (
-          <div aria-busy="true" className="h-48 rounded-xl border bg-[var(--muted)]" />
+          <div
+            aria-busy="true"
+            className="h-48 rounded-xl border bg-[var(--muted)]"
+          />
         ) : detailQuery.isError || !project ? (
           <section className="rounded-xl border bg-[var(--muted)] p-6">
             <h2 className="text-base font-semibold">Project unavailable</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               This project does not exist or you do not have access to it.
             </p>
-            <Link to="/projects" className="primary mt-4 inline-flex px-4 text-sm">
+            <Link
+              to="/projects"
+              className="primary mt-4 inline-flex px-4 text-sm"
+            >
               Back to projects
             </Link>
           </section>
@@ -492,60 +575,21 @@ export function ProjectsView({
               )}
             </section>
 
-            {isOwner && (
-              <section className="rounded-xl border bg-[var(--muted)] p-4">
-                <h2 className="mb-3 text-sm font-semibold">Project settings</h2>
-                <form onSubmit={handleEditSubmit} className="space-y-4">
-                  <div>
-                    <label
-                      htmlFor="edit-project-name"
-                      className="mb-1.5 block text-xs font-medium text-muted-foreground"
-                    >
-                      Project name
-                    </label>
-                    <input
-                      id="edit-project-name"
-                      type="text"
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      required
-                      className="entry pr-3"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="edit-project-desc"
-                      className="mb-1.5 block text-xs font-medium text-muted-foreground"
-                    >
-                      Description
-                    </label>
-                    <textarea
-                      id="edit-project-desc"
-                      rows={3}
-                      value={editDescription}
-                      onChange={(e) => setEditDescription(e.target.value)}
-                      className="w-full rounded-lg border bg-muted p-3 text-sm text-foreground focus:border-primary"
-                    />
-                  </div>
-                  {editError && (
-                    <p role="alert" className="feedback">
-                      {editError}
-                    </p>
-                  )}
-                  {editNotice && (
-                    <p role="status" className="text-xs text-primary">
-                      {editNotice}
-                    </p>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={updateMutation.isPending}
-                    className="secondary min-h-11 px-4 text-sm"
-                  >
-                    {updateMutation.isPending ? "Saving..." : "Save changes"}
-                  </button>
-                </form>
-              </section>
+            {isOwner && projectId && (
+              <ProjectGitHubSection
+                projectId={projectId}
+                projectVersion={project.version}
+                isOwner={isOwner}
+              />
+            )}
+
+            {isOwner && projectId && (
+              <ProjectSettingsForm
+                key={`${project.id}-${project.version}`}
+                project={project}
+                projectId={projectId}
+                userId={user.id}
+              />
             )}
           </div>
         )}
@@ -565,7 +609,7 @@ export function ProjectsView({
       headerActions={
         <button
           type="button"
-          onClick={() => setCreateOpen(true)}
+          onClick={openCreateModal}
           className="primary min-h-11 px-4 text-sm"
         >
           <FolderPlus size={15} aria-hidden />
@@ -606,7 +650,7 @@ export function ProjectsView({
           </p>
           <button
             type="button"
-            onClick={() => setCreateOpen(true)}
+            onClick={openCreateModal}
             className="primary mt-4"
           >
             Create your first project
@@ -615,7 +659,7 @@ export function ProjectsView({
       ) : (
         <div className="overflow-hidden rounded-xl border bg-[var(--muted)]">
           <ul className="divide-y">
-            {projects.map((p) => (
+            {projects.map((p: ProjectSummary) => (
               <li
                 key={p.id}
                 className="flex flex-wrap items-center justify-between gap-4 p-4 hover:bg-[var(--raised)]"

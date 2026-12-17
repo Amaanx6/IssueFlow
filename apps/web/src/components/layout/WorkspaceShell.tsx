@@ -11,30 +11,15 @@ import {
   X,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { z } from "zod";
 import {
   issueSummary,
   projectSummary,
   type Account,
+  type IssueSummary,
+  type ProjectSummary,
 } from "@issueflow/shared";
 import { Brand } from "@/components/Brand";
 import { http } from "@/lib/http";
-
-const projectListSchema = z.object({
-  data: z.array(projectSummary),
-});
-
-const notificationsSummarySchema = z.object({
-  unreadTotal: z.number().optional(),
-  data: z.array(z.unknown()),
-});
-
-const searchResultSchema = z.object({
-  data: z.object({
-    projects: z.array(projectSummary),
-    issues: z.array(issueSummary),
-  }),
-});
 
 interface WorkspaceShellProps {
   user: Account;
@@ -60,32 +45,45 @@ export function WorkspaceShell({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
-  const recentQuery = useQuery({
+  const recentQuery = useQuery<ProjectSummary[]>({
     queryKey: ["projects", user.id, "recent"],
     queryFn: async ({ signal }) => {
       const res = await http.get("/projects?state=active&page=1&pageSize=6", {
         signal,
       });
-      return projectListSchema.parse(res.data).data;
+      const raw = Array.isArray(res.data?.data) ? res.data.data : [];
+      return raw.map((item: unknown) => projectSummary.parse(item));
     },
   });
 
-  const inboxQuery = useQuery({
+  const inboxQuery = useQuery<number>({
     queryKey: ["notifications", user.id, "badge"],
     queryFn: async ({ signal }) => {
       const res = await http.get("/notifications?page=1&pageSize=1", {
         signal,
       });
-      return notificationsSummarySchema.parse(res.data).unreadTotal ?? 0;
+      return typeof res.data?.unreadTotal === "number" ? res.data.unreadTotal : 0;
     },
   });
 
-  const searchQueryResult = useQuery({
+  const searchQueryResult = useQuery<{
+    projects: ProjectSummary[];
+    issues: IssueSummary[];
+  }>({
     queryKey: ["search", user.id, searchQuery.trim()],
     queryFn: async ({ signal }) => {
       const q = encodeURIComponent(searchQuery.trim());
       const res = await http.get(`/search?q=${q}`, { signal });
-      return searchResultSchema.parse(res.data).data;
+      const rawProjects = Array.isArray(res.data?.data?.projects)
+        ? res.data.data.projects
+        : [];
+      const rawIssues = Array.isArray(res.data?.data?.issues)
+        ? res.data.data.issues
+        : [];
+      return {
+        projects: rawProjects.map((item: unknown) => projectSummary.parse(item)),
+        issues: rawIssues.map((item: unknown) => issueSummary.parse(item)),
+      };
     },
     enabled: searchOpen && searchQuery.trim().length > 0,
   });
@@ -194,7 +192,7 @@ export function WorkspaceShell({
               Recent projects
             </p>
             <ul className="space-y-0.5">
-              {recentQuery.data.map((p) => {
+              {recentQuery.data.map((p: ProjectSummary) => {
                 const target = `/projects/${p.id}/issues`;
                 const active = pathname === target;
                 return (
@@ -293,7 +291,7 @@ export function WorkspaceShell({
                   </p>
                 ) : (
                   <ul className="divide-y">
-                    {searchQueryResult.data!.projects.map((p) => (
+                    {searchQueryResult.data!.projects.map((p: ProjectSummary) => (
                       <li key={p.id}>
                         <Link
                           to={`/projects/${p.id}/issues`}
@@ -320,7 +318,7 @@ export function WorkspaceShell({
                   </p>
                 ) : (
                   <ul className="divide-y">
-                    {searchQueryResult.data!.issues.map((item) => (
+                    {searchQueryResult.data!.issues.map((item: IssueSummary) => (
                       <li key={item.id}>
                         <Link
                           to={`/issues/${item.id}`}

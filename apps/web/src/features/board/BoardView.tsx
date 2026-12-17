@@ -1,28 +1,32 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import {
   issueDetail,
   issueSummary,
+  pageMeta,
   priority,
   projectDetail,
   type Account,
   type IssueSummary,
 } from "@issueflow/shared";
-import { z } from "zod";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { http } from "@/lib/http";
 
-const pagedIssuesSchema = z.object({
-  data: z.array(issueSummary),
-  meta: z.object({
-    page: z.number(),
-    pageSize: z.number(),
-    total: z.number(),
-    totalPages: z.number(),
-  }),
-});
+type PagedIssues = {
+  data: IssueSummary[];
+  meta: { page: number; pageSize: number; total: number; totalPages: number };
+};
+
+function parsePagedIssues(raw: unknown): PagedIssues {
+  const obj = (raw ?? {}) as { data?: unknown; meta?: unknown };
+  const rows = Array.isArray(obj.data) ? obj.data : [];
+  return {
+    data: rows.map((item) => issueSummary.parse(item)),
+    meta: pageMeta.parse(obj.meta),
+  };
+}
 
 type StatusKey = "todo" | "in_progress" | "done";
 
@@ -59,6 +63,7 @@ export function BoardView({
   const qParam = searchParams.get("q") ?? "";
   const priorityParam = searchParams.get("priority") ?? "";
   const dueParam = searchParams.get("due") ?? "";
+  const filterScope = `${projectId ?? ""}|${qParam}|${priorityParam}|${dueParam}`;
 
   const [mobileLane, setMobileLane] = useState<StatusKey>("todo");
   const [movingId, setMovingId] = useState<string | null>(null);
@@ -66,15 +71,32 @@ export function BoardView({
   const [announcement, setAnnouncement] = useState("");
   const [moveError, setMoveError] = useState<string | null>(null);
 
-  const [pageSizes, setPageSizes] = useState<Record<StatusKey, number>>({
+  const [extraSizes, setExtraSizes] = useState<
+    Record<string, Record<StatusKey, number>>
+  >({});
+
+  const sizesForScope: Record<StatusKey, number> = extraSizes[filterScope] ?? {
     todo: 20,
     in_progress: 20,
     done: 20,
-  });
+  };
 
-  useEffect(() => {
-    setPageSizes({ todo: 20, in_progress: 20, done: 20 });
-  }, [projectId, qParam, priorityParam, dueParam]);
+  function bumpLaneSize(lane: StatusKey) {
+    setExtraSizes((prev) => {
+      const cur = prev[filterScope] ?? {
+        todo: 20,
+        in_progress: 20,
+        done: 20,
+      };
+      return {
+        ...prev,
+        [filterScope]: {
+          ...cur,
+          [lane]: Math.min(50, cur[lane] + 20),
+        },
+      };
+    });
+  }
 
   function updateParam(patch: Record<string, string | undefined>) {
     const next = new URLSearchParams(searchParams);
@@ -105,24 +127,64 @@ export function BoardView({
     return `/projects/${projectId}/issues?${params.toString()}`;
   }
 
-  const todoQuery = useQuery({
-    queryKey: ["board-lane", user.id, projectId, "todo", qParam, priorityParam, dueParam, pageSizes.todo],
+  const todoQuery = useQuery<PagedIssues>({
+    queryKey: [
+      "board-lane",
+      user.id,
+      projectId,
+      "todo",
+      qParam,
+      priorityParam,
+      dueParam,
+      sizesForScope.todo,
+    ],
     queryFn: async ({ signal }) =>
-      pagedIssuesSchema.parse((await http.get(buildLaneUrl("todo", pageSizes.todo), { signal })).data),
+      parsePagedIssues(
+        (await http.get(buildLaneUrl("todo", sizesForScope.todo), { signal }))
+          .data,
+      ),
     enabled: Boolean(projectId),
   });
 
-  const inProgressQuery = useQuery({
-    queryKey: ["board-lane", user.id, projectId, "in_progress", qParam, priorityParam, dueParam, pageSizes.in_progress],
+  const inProgressQuery = useQuery<PagedIssues>({
+    queryKey: [
+      "board-lane",
+      user.id,
+      projectId,
+      "in_progress",
+      qParam,
+      priorityParam,
+      dueParam,
+      sizesForScope.in_progress,
+    ],
     queryFn: async ({ signal }) =>
-      pagedIssuesSchema.parse((await http.get(buildLaneUrl("in_progress", pageSizes.in_progress), { signal })).data),
+      parsePagedIssues(
+        (
+          await http.get(
+            buildLaneUrl("in_progress", sizesForScope.in_progress),
+            { signal },
+          )
+        ).data,
+      ),
     enabled: Boolean(projectId),
   });
 
-  const doneQuery = useQuery({
-    queryKey: ["board-lane", user.id, projectId, "done", qParam, priorityParam, dueParam, pageSizes.done],
+  const doneQuery = useQuery<PagedIssues>({
+    queryKey: [
+      "board-lane",
+      user.id,
+      projectId,
+      "done",
+      qParam,
+      priorityParam,
+      dueParam,
+      sizesForScope.done,
+    ],
     queryFn: async ({ signal }) =>
-      pagedIssuesSchema.parse((await http.get(buildLaneUrl("done", pageSizes.done), { signal })).data),
+      parsePagedIssues(
+        (await http.get(buildLaneUrl("done", sizesForScope.done), { signal }))
+          .data,
+      ),
     enabled: Boolean(projectId),
   });
 
@@ -146,23 +208,46 @@ export function BoardView({
     onMutate: async ({ issue, targetStatus }) => {
       setMoveError(null);
       setMovingId(issue.id);
-      const fromKey = ["board-lane", user.id, projectId, issue.status, qParam, priorityParam, dueParam, pageSizes[issue.status]];
-      const toKey = ["board-lane", user.id, projectId, targetStatus, qParam, priorityParam, dueParam, pageSizes[targetStatus]];
+      const fromKey = [
+        "board-lane",
+        user.id,
+        projectId,
+        issue.status,
+        qParam,
+        priorityParam,
+        dueParam,
+        sizesForScope[issue.status],
+      ];
+      const toKey = [
+        "board-lane",
+        user.id,
+        projectId,
+        targetStatus,
+        qParam,
+        priorityParam,
+        dueParam,
+        sizesForScope[targetStatus],
+      ];
 
-      await client.cancelQueries({ queryKey: ["board-lane", user.id, projectId] });
+      await client.cancelQueries({
+        queryKey: ["board-lane", user.id, projectId],
+      });
 
-      const prevFrom = client.getQueryData<z.infer<typeof pagedIssuesSchema>>(fromKey);
-      const prevTo = client.getQueryData<z.infer<typeof pagedIssuesSchema>>(toKey);
+      const prevFrom = client.getQueryData<PagedIssues>(fromKey);
+      const prevTo = client.getQueryData<PagedIssues>(toKey);
 
       if (prevFrom) {
-        client.setQueryData(fromKey, {
+        client.setQueryData<PagedIssues>(fromKey, {
           ...prevFrom,
-          data: prevFrom.data.filter((item) => item.id !== issue.id),
-          meta: { ...prevFrom.meta, total: Math.max(0, prevFrom.meta.total - 1) },
+          data: prevFrom.data.filter((item: IssueSummary) => item.id !== issue.id),
+          meta: {
+            ...prevFrom.meta,
+            total: Math.max(0, prevFrom.meta.total - 1),
+          },
         });
       }
       if (prevTo) {
-        client.setQueryData(toKey, {
+        client.setQueryData<PagedIssues>(toKey, {
           ...prevTo,
           data: [{ ...issue, status: targetStatus }, ...prevTo.data],
           meta: { ...prevTo.meta, total: prevTo.meta.total + 1 },
@@ -181,13 +266,16 @@ export function BoardView({
       }
     },
     onSuccess: (updated) => {
-      const label = LANES.find((l) => l.key === updated.status)?.label ?? updated.status;
+      const label =
+        LANES.find((l) => l.key === updated.status)?.label ?? updated.status;
       setAnnouncement(`${updated.key} moved to ${label}.`);
     },
     onSettled: async () => {
       setMovingId(null);
       setDraggingId(null);
-      await client.invalidateQueries({ queryKey: ["board-lane", user.id, projectId] });
+      await client.invalidateQueries({
+        queryKey: ["board-lane", user.id, projectId],
+      });
       await client.invalidateQueries({ queryKey: ["issues", user.id] });
       await client.invalidateQueries({ queryKey: ["dashboard", user.id] });
     },
@@ -200,7 +288,8 @@ export function BoardView({
 
   function findIssueById(id: string): IssueSummary | undefined {
     for (const lane of LANES) {
-      const found = laneQueries[lane.key].data?.data.find((i) => i.id === id);
+      const rows = laneQueries[lane.key].data?.data ?? [];
+      const found = rows.find((i: IssueSummary) => i.id === id);
       if (found) return found;
     }
     return undefined;
@@ -319,7 +408,8 @@ export function BoardView({
         </section>
 
         <p className="text-xs text-muted-foreground">
-          All statuses are shown. Use drag-and-drop or the status menu on any card to move it.
+          All statuses are shown. Use drag-and-drop or the status menu on any
+          card to move it.
         </p>
 
         {moveError && (
@@ -328,7 +418,6 @@ export function BoardView({
           </p>
         )}
 
-        {/* Mobile status switcher */}
         <div
           role="tablist"
           aria-label="Board lanes"
@@ -356,14 +445,14 @@ export function BoardView({
           })}
         </div>
 
-        {/* 3-column desktop/tablet board, single lane on mobile */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {LANES.map((lane) => {
             const q = laneQueries[lane.key];
             const items = q.data?.data ?? [];
             const total = q.data?.meta.total ?? 0;
             const hasMore = total > items.length;
-            const hiddenOnMobile = mobileLane !== lane.key ? "hidden md:flex" : "flex";
+            const hiddenOnMobile =
+              mobileLane !== lane.key ? "hidden md:flex" : "flex";
 
             return (
               <section
@@ -410,7 +499,7 @@ export function BoardView({
                   </div>
                 ) : (
                   <ul className="space-y-2">
-                    {items.map((item) => {
+                    {items.map((item: IssueSummary) => {
                       const isMoving = movingId === item.id;
                       return (
                         <li
@@ -425,7 +514,9 @@ export function BoardView({
                         >
                           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                             <span className="font-mono">{item.key}</span>
-                            <span>{PRIORITY_LABEL[item.priority] ?? item.priority}</span>
+                            <span>
+                              {PRIORITY_LABEL[item.priority] ?? item.priority}
+                            </span>
                           </div>
                           <Link
                             to={`/issues/${item.id}`}
@@ -435,7 +526,9 @@ export function BoardView({
                           </Link>
                           <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                             <span className="truncate">
-                              {item.assignee ? item.assignee.name : "Unassigned"}
+                              {item.assignee
+                                ? item.assignee.name
+                                : "Unassigned"}
                             </span>
                             <span className="shrink-0 font-mono">
                               {item.dueDate ?? "No due date"}
@@ -474,12 +567,7 @@ export function BoardView({
                   <button
                     type="button"
                     disabled={q.isFetching}
-                    onClick={() =>
-                      setPageSizes((prev) => ({
-                        ...prev,
-                        [lane.key]: Math.min(50, prev[lane.key] + 20),
-                      }))
-                    }
+                    onClick={() => bumpLaneSize(lane.key)}
                     className="secondary mt-3 min-h-10 w-full text-xs"
                   >
                     Load more
