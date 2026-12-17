@@ -1,13 +1,44 @@
-# GitHub integration: local and production
+# Configure the GitHub App
 
-Use a separate GitHub App and MongoDB database for development. Register its OAuth callback as `http://localhost:5173/api/github/callback` (Vite proxies `/api` to port 4000). Enable OAuth during installation and grant Issues read/write, Pull requests read and Metadata read. Install on a sandbox repository. Configure the development app ID, client ID, client secret, private key, slug, webhook secret, worker secret and encryption key in `apps/api/.env`. Use `WEB_ORIGIN=http://localhost:5173` and the matching callback. Restart the API after editing environment variables. Never copy production credentials into development.
+[README](../README.md) · [Synchronization behavior](github-integration.md)
 
-For inbound webhooks, expose the local API through an HTTPS tunnel and register its `/api/github/webhook` URL on the development app. Keep the OAuth callback on localhost. Outbound synchronization works without the tunnel. Production retains its existing app and callback.
+Use a development app and a sandbox repository for local work. Keep development grants, secrets and databases separate from production.
 
-## Verification
+| Setting | Local | Production |
+| --- | --- | --- |
+| Web origin | `http://localhost:5173` | `https://issueflow.mubashirbuilds.me` |
+| OAuth callback | `http://localhost:5173/api/github/callback` | `https://issueflow.mubashirbuilds.me/api/github/callback` |
+| Webhook | Public HTTPS tunnel to the local API, path `/api/github/webhook` | `https://issueflow.mubashirbuilds.me/api/github/webhook` |
 
-Run `pnpm build`, `pnpm lint`, and the API integration suite with an isolated MongoDB replica set (`MONGODB_TEST_URI`). On both environments, authorize, select installation and repository, consent, connect, refresh the integration page, create an issue, verify the remote issue, close it remotely, and verify inbound synchronization. Verify API errors remain JSON and static assets still load on hard refresh.
+1. Register the callback and enable authorization during installation. Grant Issues read/write, Pull requests read and Metadata read. Enable webhooks for issues and pull requests. Confirm installation and repository access changes reach the webhook handler.
+2. Install the app on the intended account. Grant access to the sandbox repository. Authorization alone can leave the installation selector empty.
+3. Set these variables in `apps/api/.env` locally and the server environment on Vercel. Restart locally or redeploy after changes.
 
-## Performance
+| Variable | Value |
+| --- | --- |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG` | Numeric app ID and slug from the installation URL |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | OAuth credentials from the same app |
+| `GITHUB_PRIVATE_KEY` | Entire PEM including begin and end lines. The loader accepts literal `\\n` separators. |
+| `GITHUB_CALLBACK_URL` | Exact callback above, with the same origin as `WEB_ORIGIN` |
+| `GITHUB_WEBHOOK_SECRET` | Random value shared with the webhook configuration |
+| `GITHUB_WORKER_SECRET` | Separate random value accepted by the worker endpoint |
+| `GITHUB_ENCRYPTION_KEY` | Stable 32-byte key encoded as 64 hexadecimal characters for encrypted grants |
+| `GITHUB_DEFER_SYNC` | Default `false`. Set `true` only with a functioning worker schedule. |
 
-Production no longer sends a separate MongoDB ping for every authenticated API request; readiness still executes a real ping. Slow requests log method, status, elapsed milliseconds and request ID without query strings or credentials. GitHub installation tokens are reused until near expiration. If synchronous GitHub work is too slow, optionally set `GITHUB_DEFER_SYNC=true` only where a reliable worker is configured. This moves synchronization off request paths; the existing scheduled worker runs approximately every five minutes and may be delayed by GitHub Actions. Keep the default false for immediate synchronization. Compare warm and cold request timings and database region before changing infrastructure.
+Generate each random value independently with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Keep the encryption key stable across deployments. Never place secrets in `VITE_*` variables.
+
+### Link the project
+
+As project owner, open its GitHub integration, authorize the account, select the installation and repository, review the sharing consent and connect. Reload the project. Confirm the same repository appears. Test with a new issue in that project.
+
+### Schedule retries
+
+In the repository hosting [the workflow](../.github/workflows/github-sync.yml), set the Actions secret `ISSUEFLOW_GITHUB_WORKER_SECRET` equal to the production API's `GITHUB_WORKER_SECRET`. The workflow calls the production worker on a five-minute schedule and supports manual dispatch. Check its target before using a fork. Scheduled runs may start late.
+
+For local deferred work, call the local endpoint from a trusted terminal with the local secret already set in the shell environment.
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/github/worker -Headers @{ Authorization = "Bearer $env:GITHUB_WORKER_SECRET" }
+```
+
+If outbound creation works but inbound updates stall, check webhook delivery status, signature configuration and the tunnel. A local callback can work even when GitHub cannot reach the local webhook.

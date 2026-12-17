@@ -1,32 +1,66 @@
-# Backend boundaries · 3.1
+# Backend architecture
 
-Baseline main at 43982373e4d6b7e479022c6d66f02f9324d89fb5, with the user's PRD v2.0 replacement pending. Frozen install and seven baseline unit tests passed. The baseline Playwright run reached /login instead of / after sign-out following session recovery. Vite warned about a chunk over 500 kB. Live hosting has not been verified.
+[Overview](../../README.md) · [GitHub sync](../github-integration.md) · [Verification](../release-evidence.md)
 
-## Request and trust boundaries
+## Runtime and trust boundaries
 
-Express in apps/api/src/app.ts assigns a request ID and disables caching. Browser mutations require exact WEB_ORIGIN and X-IssueFlow-Request set to 1. Parse JSON up to 64 KB. Validate strict shared inputs, derive identity from the session, authorize each scoped service, serialize allowlisted DTOs and finish with JSON 404 and sanitized errors. Return the request reference on failure. Keep cookies, hashes, raw exceptions, request bodies and URIs out of logs. Health reads state even during outages. Readiness requires a successful ping. Dependent operations fail closed with 503.
+[app.ts](../../apps/api/src/app.ts) constructs Express. [server.ts](../../apps/api/src/server.ts) owns local listening, connection retries and shutdown. [function.ts](../../apps/api/src/function.ts) adapts the API to Vercel. A warm instance reuses the connection and shares one pending connection attempt. The pool limit of five applies per instance.
 
-The current Vercel Services entry src/function.ts calls ensureConnection on demand. One pending promise and a pool of five serve a warm instance. Failure releases the promise for retry. Standalone server.ts owns listening, reconnect and shutdown. Vercel Services compiles the TypeScript entrypoint itself; its build command compiles the shared package and typechecks the API without emitting a second API entrypoint. Standalone builds continue to emit dist. Production runtime verification remains required.
+Browser mutations require the configured origin and `X-IssueFlow-Request: 1`. The API limits ordinary JSON bodies to 64 KB. GitHub uses a separate signed raw-body endpoint. Errors contain a code, safe message and request ID. Record the ID when diagnosing failures and omit tokens, cookies and request bodies from reports.
 
-Existing users store name, unique emailNormalized, hidden passwordHash and sessionVersion. auth_windows stores keyed attempt counts with TTL expiry. Register and login return data directly containing the account. GET /auth/me verifies JWT claims and matches the current version. Logout revokes that version across devices and clears the cookie. Keep these collections unchanged. No membership exists on users.
+Passwords use bcryptjs. The server verifies the signed HttpOnly session cookie against the user's current session version. Logout invalidates that version. Protected queries check current membership. An outsider receives a generic 404 for inaccessible resources. Members receive 403 for owner-only operations.
 
-## Domain and write protocol
+## Storage and consistency
 
-src/modules/models.ts binds six collections to a supplied connection. ObjectIds stay internal. Return strings, UTC ISO timestamps and nullable calendar dates without timezone conversion. All business operations below are planned.
+```mermaid
+erDiagram
+  USER ||--o{ PROJECT : owns
+  USER }o--o{ PROJECT : participates
+  PROJECT ||--o{ ISSUE : numbers
+  PROJECT ||--o{ LABEL : defines
+  ISSUE ||--o{ COMMENT : contains
+  ISSUE ||--o{ ACTIVITY : records
+  ACTIVITY ||--o{ NOTIFICATION : triggers
+  PROJECT ||--o{ CONNECTION : retains
+  CONNECTION ||--o{ SYNC_JOB : queues
+  CONNECTION ||--o{ ISSUE_LINK : maps
+  ISSUE ||--o{ ISSUE_LINK : references
+```
 
-* Projects embed unique non-owner memberIds and one ownerId. Reserve owner/key even in trash. Transfer swaps owner and membership atomically after disconnect and collision checks. Only active ↔ archived ↔ trashed transitions are valid. Disconnect before archive. Archived is read-only, trash owner-only. Restore one step at a time. Inactive projects leave ordinary lists, counts, search and inbox.
-* Every assignment, restore and departure transaction must write the same project document under a revision guard before changing issues. Recheck the roster on retry. Departure removes access, clears assignments, increments issue versions and emits events together. Establish and test a bounded batch in 3.2 and abort the whole operation above it. Never remove the owner.
-* Increment nextIssueNumber with $inc and read the updated counter in the creation transaction. Keys are display-only. Use immutable IDs in URLs. Check active project labels and participant IDs. Retire labels without removing history. Soft deletion preserves number and status. Hide deleted parents and their comments, events and notifications. Restore clears invalid assignments.
-* Match expected version on edits and state actions, quoted If-Match on deletes. Return 409 on conflict and preserve drafts for reload. Unchanged patches emit nothing. Actor-scoped create keys bind a request digest to its result. Reject changed payloads on replay. Reconcile uncertain outcomes before retry.
-* Use config/transaction.ts with the same session on every operation. Fail on unsupported topology. Never perform external calls in retryable callbacks. Commit the issue, exactly one versioned activity and required notification or sync intents together. Unique event keys deduplicate retries. Only created, updated, deleted and restored carry issueVersion. Other actions use namespaced names. Record actor source and changed fields, omitting long description contents. Comments retain authors and tombstones. Inbox uniqueness is per recipient, source event and type. Exclude actors and recheck current access.
-* Aggregate over accessible active projects, exclude deleted rows before grouping and share filters between totals and data. Join people in batches. Count overdue only for open issues before today UTC.
+- **Projects** embed an owner and member IDs. Owner and project key form a unique pair. The counter allocates issue numbers inside transactions. Project IDs stay stable through ownership changes.
+- **Issues** have a unique project and number pair. API paths use IDs. Edits carry an expected version. Deletes use a quoted version in `If-Match`. A stale mutation returns 409. Reload the current record before reconciling the draft.
+- **Collaboration** stores comments, activity and per-recipient notifications. Issue deletion preserves the original number. A trashed project is visible only to its owner. Moving to Trash invalidates the connection generation and cancels outstanding GitHub work in the same transaction.
+- **Receipts** bind actor and idempotency key to the request digest and saved response. Distinct submissions may share a title. The server can replay a matching create request even if the first response never reached the browser.
+- **Reads** scope dashboards, search and lists to authorized projects. The client invalidates affected queries after mutations. Cached records can cover transient network failures. Authorization failures must clear access to private data.
 
-## Provider boundary for 3.6
+## Initialize development indexes
 
-See [integration notes](../github-integration.md). Reserve github_installations (unique installation ID, account, permissions, status), github_connections (settings, actor, visibility, generation, separate active project and repository uniqueness), github_issue_links (unique connection/local and connection/remote pairs, URLs, numbers, snapshots and state), pull_requests (unique repository/number and linked issues), github_sync_operations (unique dedupe key, target, source version, lease, attempts, sanitized failure, state/nextAttemptAt index) and webhook_deliveries (unique delivery ID, minimal routing payload, processing status, TTL after success).
+The domain models disable automatic indexing. After `pnpm build`, run this PowerShell block from the repository root for a fresh local database. It uses the same schema declarations as the API and checks the development database name before creating indexes.
 
-Only signed bounded raw webhook intake precedes JSON middleware. Persist before acknowledgement. Recheck repository rights and connection generation, use expiring leases and bounded retries, reconcile ambiguous creates and quarantine conflicts. Disconnect stops writes. Only authoritative completed closure resolves work. Keep credentials server-side and local work available without GitHub.
+```powershell
+Push-Location apps/api
+@'
+import mongoose from "mongoose"
+import { authConfig, env } from "./dist/config/env.js"
+import { context } from "./dist/modules/context.js"
+import { limitModel } from "./dist/modules/auth/limit.js"
+if (env.NODE_ENV !== "development") throw Error("Development only")
+try {
+  await mongoose.connect(env.MONGODB_URI)
+  const db = mongoose.connection
+  if (db.name !== "issueflow_dev") throw Error("Expected issueflow_dev")
+  const models = [...Object.values(context(authConfig)), limitModel(db)]
+  for (const model of models) {
+    if (typeof model === "function" && model.createIndexes) {
+      await model.createIndexes()
+      console.log(model.collection.name)
+    }
+  }
+} finally {
+  await mongoose.disconnect()
+}
+'@ | node --input-type=module
+Pop-Location
+```
 
-## Rollout and recovery
-
-No backfill for new collections. Automatic creation and indexing disabled on domain models. Test with pnpm test:integration against issueflow_test only. test/replica.ts checks a writable replica set, uses random collection prefixes and removes only those named collections. Before enabling routes, inspect existing data for duplicates, verify a backup, compare declared keys and partial filters against listIndexes, then explicitly create missing indexes in an approved environment and verify again. Stop on conflicts. Never run destructive sync. Roll back by disabling the new routes and reverting code, retaining records and indexes for review.
+Expect collection names including `projects`, `issues`, `receipts` and `github_sync_operations`. On an existing database, inspect records for duplicates, verify a backup and compare installed indexes with the declarations in [domain models](../../apps/api/src/modules/models.ts), [GitHub models](../../apps/api/src/modules/github/models.ts) and [context](../../apps/api/src/modules/context.ts). Review any conflicts before applying missing indexes. Avoid destructive index synchronization.

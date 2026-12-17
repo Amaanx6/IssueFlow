@@ -1,15 +1,5 @@
 # Code0 activity log
 
-Copy this blank template for each verified activity. Omit secrets and private data.
-
-| Field | Record |
-| --- | --- |
-| Task and date | |
-| Code0 input | |
-| Code0 contribution | |
-| Independent check | |
-| Outcome | |
-
 ## A · Account sessions · 17 December 2026
 
 - **Task.** Verify signed sessions and revoke them on logout in apps/api/src/middleware/auth.ts and apps/api/src/modules/auth/routes.ts.
@@ -19,6 +9,4 @@ Copy this blank template for each verified activity. Omit secrets and private da
 - **Outcome.** Retained the implementation. Added independent invalid signature, issuer, audience, algorithm, subject and missing-account checks. All eight integration tests passed.
 - **Browser check.** Chromium against the built client and isolated test API restored the account on refresh. The local HTTP cookie had HttpOnly, SameSite=Lax and path /. Sign-out removed it and the server rejected replay with 401. The integration suite separately checked Secure in production configuration.
 
-## User-authorized checkpoint override
-
-For the current backend implementation, the user explicitly waived the B and C pauses and authorized Codex to implement and independently verify these decisions. No Code0 activity is claimed for them. Activity A remains the only completed Code0 evidence.
+The repository contains one documented Code0 activity. The project permission checks and pagination changes are excluded from this count.
