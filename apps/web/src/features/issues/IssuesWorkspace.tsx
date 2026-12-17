@@ -924,7 +924,7 @@ export function IssuesWorkspace({
       (mode === "project-issues" || mode === "project-activity"),
   });
 
-  const labelsQuery = useQuery<Label[]>({
+  const labelsQuery = useQuery<{ id: string; name: string; color: string }[]>({
     queryKey: ["project-labels", user.id, projectId],
     queryFn: async ({ signal }) => {
       const res = await http.get(`/projects/${projectId}/labels`, { signal });
