@@ -4,6 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import {
   Check,
+  Bell,
+  Circle,
+  CircleCheck,
+  CircleDashed,
+  Columns3,
+  Signal,
   MessageSquare,
   Pencil,
   Plus,
@@ -1443,7 +1449,8 @@ export function IssuesWorkspace({
             className="h-40 rounded-xl border bg-[var(--muted)]"
           />
         ) : items.length === 0 ? (
-          <section className="rounded-xl border bg-[var(--muted)] p-6 text-center">
+          <section className="workspace-empty p-6 text-center">
+            <Bell size={28} aria-hidden className="mx-auto mb-4 text-muted-foreground" />
             <h2 className="text-base font-semibold">No notifications</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {unreadOnly
@@ -1599,6 +1606,12 @@ export function IssuesWorkspace({
           {mode === "project-issues" && projectId && (
             <>
               <Link
+                to={`/projects/${projectId}/board`}
+                className="secondary min-h-11 px-3 text-xs"
+              >
+                <Columns3 size={14} aria-hidden /> Board
+              </Link>
+              <Link
                 to={`/projects/${projectId}/activity`}
                 className="secondary min-h-11 px-3 text-xs"
               >
@@ -1629,7 +1642,7 @@ export function IssuesWorkspace({
         <div className="min-w-0 flex-1 space-y-4">
           <section
             aria-label="Issue filters"
-            className="grid grid-cols-1 gap-2.5 rounded-xl border bg-[var(--muted)] p-3 sm:grid-cols-4"
+            className="workspace-toolbar grid grid-cols-1 gap-2.5 sm:grid-cols-4"
           >
             <div>
               <label htmlFor="filter-q" className="sr-only">
@@ -1768,12 +1781,13 @@ export function IssuesWorkspace({
               )}
             </section>
           ) : (
-            <div className="overflow-hidden rounded-xl border bg-[var(--muted)]">
+            <div className="workspace-list">
+              <div className="workspace-list-heading">Issues <span className="text-muted-foreground">{metaInfo?.total ?? rows.length}</span></div>
               <ul className="divide-y">
                 {rows.map((item: IssueSummary) => (
                   <li
                     key={item.id}
-                    className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-[var(--raised)]"
+                    className="workspace-issue-row flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-[var(--raised)]"
                   >
                     <div className="min-w-0 flex-1">
                       <button
@@ -1803,9 +1817,9 @@ export function IssuesWorkspace({
                       </span>
                     </div>
                     <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                      <span>{STATUS_LABEL[item.status] ?? item.status}</span>
-                      <span>
-                        {PRIORITY_LABEL[item.priority] ?? item.priority}
+                      <span className="workspace-status" data-status={item.status}>{item.status === "done" ? <CircleCheck size={15} aria-hidden /> : item.status === "in_progress" ? <CircleDashed size={15} aria-hidden /> : <Circle size={15} aria-hidden />}{STATUS_LABEL[item.status] ?? item.status}</span>
+                      <span className="workspace-status" data-priority={item.priority}>
+                        <Signal size={15} aria-hidden />{PRIORITY_LABEL[item.priority] ?? item.priority}
                       </span>
                       <span>
                         {item.assignee ? item.assignee.name : "Unassigned"}

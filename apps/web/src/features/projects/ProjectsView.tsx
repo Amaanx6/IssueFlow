@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { FolderPlus, UserPlus, X } from "lucide-react";
+import { FolderKanban, FolderPlus, UserPlus, X } from "lucide-react";
 import {
   pageMeta,
   projectDetail,
@@ -657,7 +657,8 @@ export function ProjectsView({
           </button>
         </section>
       ) : (
-        <div className="overflow-hidden rounded-xl border bg-[var(--muted)]">
+        <div className="workspace-list">
+          <div className="workspace-list-heading">Projects <span className="text-muted-foreground">{projects.length}</span></div>
           <ul className="divide-y">
             {projects.map((p: ProjectSummary) => (
               <li
@@ -666,6 +667,7 @@ export function ProjectsView({
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2.5">
+                    <FolderKanban size={18} aria-hidden className="text-primary" />
                     <span className="font-mono text-xs text-muted-foreground">
                       {p.key}
                     </span>

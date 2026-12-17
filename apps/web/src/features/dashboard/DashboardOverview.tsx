@@ -123,8 +123,8 @@ export function DashboardOverview({
 
           <section aria-label="Issue counts">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>UTC due-date baseline</span>
-              <span>As of {data.asOf} (UTC)</span>
+              <span className="text-sm font-semibold text-foreground">Issue activity</span>
+              <span>Updated {new Date(data.asOf).toLocaleString()}</span>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Link
@@ -132,7 +132,7 @@ export function DashboardOverview({
                 className="rounded-xl border bg-[var(--muted)] p-4 hover:border-[var(--strong)]"
               >
                 <p className="text-xs text-muted-foreground">Open</p>
-                <p className="mt-1 font-mono text-2xl font-semibold text-foreground">
+                <p className="mt-1 text-3xl font-semibold text-foreground">
                   {data.counts.open}
                 </p>
               </Link>
@@ -141,7 +141,7 @@ export function DashboardOverview({
                 className="rounded-xl border bg-[var(--muted)] p-4 hover:border-[var(--strong)]"
               >
                 <p className="text-xs text-muted-foreground">In progress</p>
-                <p className="mt-1 font-mono text-2xl font-semibold text-foreground">
+                <p className="mt-1 text-3xl font-semibold text-foreground">
                   {data.counts.inProgress}
                 </p>
               </Link>
@@ -150,7 +150,7 @@ export function DashboardOverview({
                 className="rounded-xl border bg-[var(--muted)] p-4 hover:border-[var(--strong)]"
               >
                 <p className="text-xs text-muted-foreground">Done</p>
-                <p className="mt-1 font-mono text-2xl font-semibold text-foreground">
+                <p className="mt-1 text-3xl font-semibold text-foreground">
                   {data.counts.done}
                 </p>
               </Link>
@@ -159,12 +159,25 @@ export function DashboardOverview({
                 className="rounded-xl border bg-[var(--muted)] p-4 hover:border-[var(--strong)]"
               >
                 <p className="text-xs text-muted-foreground">Overdue (UTC)</p>
-                <p className="mt-1 font-mono text-2xl font-semibold text-[var(--destructive)]">
+                <p className="mt-1 text-3xl font-semibold text-[var(--destructive)]">
                   {data.counts.overdue}
                 </p>
               </Link>
             </div>
           </section>
+
+          {data.recentProjects.length > 0 && (
+            <section className="workspace-list">
+              <div className="workspace-list-heading">Recent projects</div>
+              {data.recentProjects.map((project) => (
+                <Link key={project.id} to={`/projects/${project.id}/issues`} className="flex flex-wrap items-center gap-4 border-b px-4 py-3 hover:bg-[var(--raised)]">
+                  <span className="min-w-0 flex-1 font-medium">{project.name}</span>
+                  <span className="text-xs text-muted-foreground">{project.done} / {project.total} completed</span>
+                  <progress className="workspace-progress" aria-label={`${project.name} completion`} value={project.done} max={project.total || 1} />
+                </Link>
+              ))}
+            </section>
+          )}
 
           {data.recentProjects.length === 0 && (
             <section
@@ -219,7 +232,7 @@ export function DashboardOverview({
                         </span>
                       </Link>
                       <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                        {item.dueDate ? `${item.dueDate} UTC` : "No due date"}
+                        {item.dueDate ? new Date(item.dueDate).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" }) + " UTC" : "No due date"}
                       </span>
                     </li>
                   ))}

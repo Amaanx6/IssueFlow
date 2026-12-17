@@ -340,7 +340,7 @@ export function BoardView({
 
         <section
           aria-label="Board filters"
-          className="grid grid-cols-1 gap-2.5 rounded-xl border bg-[var(--muted)] p-3 sm:grid-cols-3"
+          className="workspace-toolbar grid grid-cols-1 gap-2.5 sm:grid-cols-3"
         >
           <div>
             <label htmlFor="board-q" className="sr-only">
@@ -466,7 +466,7 @@ export function BoardView({
                   const found = findIssueById(id);
                   if (found) moveIssue(found, lane.key);
                 }}
-                className={`${hiddenOnMobile} min-h-[240px] flex-col rounded-xl border bg-[var(--muted)] p-3`}
+                className={`${hiddenOnMobile} min-h-[420px] flex-col rounded-lg bg-[var(--muted)] p-3`}
               >
                 <div className="mb-3 flex items-center justify-between px-1">
                   <h2 className="text-sm font-semibold">{lane.label}</h2>

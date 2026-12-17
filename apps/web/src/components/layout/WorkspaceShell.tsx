@@ -131,7 +131,8 @@ export function WorkspaceShell({
             <X size={18} />
           </button>
         </div>
-        <nav aria-label="Workspace" className="space-y-1 p-3">
+        <div className="px-4 pt-4 pb-1 text-xs font-medium text-muted-foreground">Workspace</div>
+        <nav aria-label="Workspace" className="space-y-1 p-2">
           <Link
             to="/dashboard"
             onClick={() => setNavOpen(false)}
@@ -206,7 +207,7 @@ export function WorkspaceShell({
                           : "flex min-h-9 items-center justify-between gap-2 rounded-lg px-2.5 text-xs text-muted-foreground hover:bg-[var(--raised)] hover:text-foreground"
                       }
                     >
-                      <span className="truncate">{p.name}</span>
+                      <span className="flex min-w-0 items-center gap-2"><FolderKanban size={14} aria-hidden className="shrink-0" /><span className="truncate">{p.name}</span></span>
                       <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                         {p.key}
                       </span>
@@ -219,12 +220,12 @@ export function WorkspaceShell({
         )}
       </div>
       <div className="border-t p-3">
-        <div className="mb-2 px-2 py-1">
+        <div className="mb-2 flex items-center gap-2 px-2 py-1"><span aria-hidden className="workspace-avatar">{user.name.slice(0, 1).toUpperCase()}</span><div className="min-w-0">
           <p className="truncate text-sm font-medium text-foreground">
             {user.name}
           </p>
           <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-        </div>
+        </div></div>
         {logoutFailed && (
           <p role="alert" className="feedback mb-2 px-2">
             Couldn&apos;t confirm sign-out. Please try again.
@@ -348,7 +349,7 @@ export function WorkspaceShell({
   );
 
   return (
-    <div className="fixed inset-0 flex overflow-hidden bg-[var(--background)] text-foreground">
+    <div className="workspace-shell fixed inset-0 flex overflow-hidden bg-[var(--background)] text-foreground">
       <aside
         aria-label="Primary sidebar"
         className="hidden w-[224px] shrink-0 border-r lg:block"
@@ -373,7 +374,7 @@ export function WorkspaceShell({
 
       {searchDialog}
 
-      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+      <div className="workspace-main flex min-w-0 flex-1 flex-col overflow-y-auto">
         <header className="flex h-[60px] shrink-0 items-center justify-between border-b bg-[var(--background)] px-4 md:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -385,7 +386,7 @@ export function WorkspaceShell({
             >
               <Menu size={18} />
             </button>
-            <h1 className="truncate text-[22px] leading-7 font-semibold tracking-tight">
+            <h1 className="truncate text-sm leading-6 font-semibold tracking-tight">
               {title}
             </h1>
           </div>
@@ -403,7 +404,7 @@ export function WorkspaceShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">
+        <main className="workspace-content w-full flex-1 p-4 md:p-6">
           {children}
         </main>
       </div>
