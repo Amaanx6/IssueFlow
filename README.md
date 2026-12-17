@@ -8,13 +8,7 @@ A **project** is the intended boundary for a team's work. Its owner manages memb
 
 [Run locally](#run-locally) · [Try the app](#try-the-app) · [Architecture](#architecture) · [Verification](#verification)
 
-## Screenshots
 
-| Account registration | System status |
-| :---: | :---: |
-| ![Registration with name, email, password confirmation and visibility controls](docs/images/register.png) | ![Live service checks showing Express online and MongoDB ready](docs/images/status.png) |
-
-Captured from the running application in Chromium at a 480 px viewport width.
 
 ## Run locally
 
