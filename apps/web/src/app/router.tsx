@@ -1,5 +1,5 @@
 import { lazy, Suspense, useLayoutEffect } from "react";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { MotionConfig } from "motion/react";
 import { LandingPage } from "@/features/landing/LandingPage";
 
@@ -15,6 +15,7 @@ export function Router() {
       <Suspense fallback={<p role="status">Loading…</p>}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/overview" element={<Navigate to="/dashboard" replace />} />
           <Route path="*" element={<AccountPages />} />
         </Routes>
       </Suspense>

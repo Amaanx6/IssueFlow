@@ -15,6 +15,7 @@ import {
 } from "react-router-dom";
 import { ArrowLeft, LogOut } from "lucide-react";
 import { Connectivity } from "@/Connectivity";
+import { DashboardOverview } from "@/features/dashboard/DashboardOverview";
 import { AuthForm } from "@/features/auth/AuthForm";
 import { useSession } from "@/features/auth/session";
 import { http } from "@/lib/http";
@@ -41,7 +42,7 @@ function AccountRoute({
   }
   if (query.isPending || (!query.data && query.isFetching))
     return <Loader title="Checking your session…" subtitle="" size="sm" />;
-  if (query.isError && !query.data && home)
+  if (query.isError && !query.data)
     return (
       <section>
         <h1>Couldn’t check your session</h1>
@@ -63,28 +64,12 @@ function AccountRoute({
     );
   if (!home) return <Navigate to="/dashboard" replace />;
   return (
-    <section>
-      <h1 className="break-words">Welcome, {query.data.name}</h1>
-      <p className="mt-2 text-muted-foreground break-all">{query.data.email}</p>
-      <div className="mt-7 border-t pt-5">
-        <p className="sr-only">
-          Signing out ends your sessions on all devices.
-        </p>
-        {logout === "failed" && (
-          <p className="feedback mb-3" role="alert">
-            Couldn’t confirm sign-out. Please try again.
-          </p>
-        )}
-        <button
-          className="primary"
-          disabled={logout === "pending"}
-          onClick={signOut}
-        >
-          <LogOut aria-hidden size={16} />
-          {logout === "pending" ? "Signing out…" : "Sign out of all devices"}
-        </button>
-      </div>
-    </section>
+    <DashboardOverview
+      user={query.data}
+      signingOut={logout === "pending"}
+      logoutFailed={logout === "failed"}
+      onSignOut={signOut}
+    />
   );
 }
 export default function AccountPages() {
