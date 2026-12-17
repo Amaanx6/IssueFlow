@@ -20,9 +20,10 @@ writeIssue(installation:string,repo:string,number:number|undefined,input:Record<
 findIssue(installation:string,repo:string,marker:string):Promise<RemoteIssue|undefined>;
 readPull(installation:string,repo:string,number:number):Promise<{number:number,title:string,html_url:string,user:{login:string},head:{ref:string},state:string,merged_at:string|null,body:string|null}>;
 }
-export type GitHubConfig={provider:Provider,webhookSecret:string,workerSecret:string,encryptionKey:string};
+export type GitHubConfig={provider:Provider,installationUrl?:string,deferSync?:boolean,webhookSecret:string,workerSecret:string,encryptionKey:string};
 export function githubProvider(config:{appId:string,clientId:string,clientSecret:string,privateKey:string,callbackUrl:string}):Provider{
 const api="https://api.github.com";
+const installationTokens=new Map<string,{value:string,expires:number}>();
 async function send(path:string,token:string,method="GET",body?:unknown){
 let response:Response;
 try{response=await fetch(api+path,{method,headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(10000)});}catch{throw new ProviderError(0);}
@@ -30,9 +31,14 @@ if(!response.ok)throw new ProviderError(response.status,Math.min(3600,Math.max(1
 return response.json();
 }
 async function token(installation:string){
+const cached=installationTokens.get(installation);
+if(cached&&cached.expires>Date.now()+60000)return cached.value;
 const now=Math.floor(Date.now()/1000),signed=jwt.sign({iat:now-30,exp:now+540,iss:config.appId},config.privateKey,{algorithm:"RS256"});
 const result=await send("/app/installations/"+installation+"/access_tokens",signed,"POST",{});
-return z.object({token:z.string()}).parse(result).token;
+const parsed=z.object({token:z.string(),expires_at:z.string()}).parse(result);
+if(installationTokens.size>=100)installationTokens.clear();
+installationTokens.set(installation,{value:parsed.token,expires:Date.parse(parsed.expires_at)});
+return parsed.token;
 }
 async function oauth(body:Record<string,string>):Promise<Token>{
 const response=await fetch("https://github.com/login/oauth/access_token",{method:"POST",headers:{Accept:"application/json","Content-Type":"application/json"},body:JSON.stringify({client_id:config.clientId,client_secret:config.clientSecret,...body}),signal:AbortSignal.timeout(10000)});

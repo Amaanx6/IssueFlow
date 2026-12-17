@@ -177,7 +177,7 @@ return {processed};
 
 // Await the bounded attempt before responding; durable jobs remain available to the scheduler.
 export async function kickGithub(ctx:Context,config:GitHubConfig|undefined,projectId:string){
-if(!config)return;
+if(!config||config.deferSync)return;
 try{
 const c=await ctx.githubConnections.findOne({projectId,active:true,state:"connected"}).select("_id");
 if(c)await runGithub(ctx,config,1,String(c._id));

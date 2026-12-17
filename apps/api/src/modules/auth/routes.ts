@@ -15,6 +15,7 @@ import { userModel, publicUser } from "./user.js";
 import { limitModel, retryAfter } from "./limit.js";
 
 export interface AuthConfig extends SessionConfig {
+  webOrigin?: string;
   github?: import("../github/provider.js").GitHubConfig;
   connection: Connection;
   vercel: boolean;

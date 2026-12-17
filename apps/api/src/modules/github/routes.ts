@@ -22,7 +22,7 @@ const publicConnection=(c:InstanceType<Context["githubConnections"]>)=>({id:Stri
 export async function disconnectRequired(ctx:Context,projectId:Types.ObjectId,session:import("mongoose").ClientSession){
 if(await ctx.githubConnections.exists({projectId,active:true}).session(session))throw new HttpError(409,"VERSION_CONFLICT","Disconnect GitHub first.");
 }
-export function githubRoutes(ctx:Context,config:GitHubConfig|undefined,secret:string,ping:()=>Promise<boolean>):Router{
+export function githubRoutes(ctx:Context,config:GitHubConfig|undefined,secret:string,ping:()=>Promise<boolean>,webOrigin?:string):Router{
 const router=Router();
 router.use(["/github","/projects/:projectId/github","/issues/:issueId/github"],(_req,_res,next)=>{
 if(!config)throw new HttpError(503,"INTEGRATION_UNAVAILABLE","GitHub integration is not configured.");_res.set("Cache-Control","no-store");next();
@@ -31,7 +31,7 @@ router.get("/github/status",async(req,res)=>{
 const {projectId}=parse(z.strictObject({projectId:objectId}),req.query);
 await access(ctx,projectId,req.user!.id,{owner:true});
 const grant=await ctx.githubGrants.findOne({actorId:req.user!.id}).select("login expiresAt refreshToken");
-res.json({data:{authorized:!!grant&&(!grant.expiresAt||grant.expiresAt.getTime()>Date.now()||!!grant.refreshToken),login:grant?.login??null}});
+res.json({data:{authorized:!!grant&&(!grant.expiresAt||grant.expiresAt.getTime()>Date.now()||!!grant.refreshToken),login:grant?.login??null,installationUrl:config!.installationUrl??null}});
 });
 router.get("/github/installations",async(req,res)=>{
 const input=parse(pagination.pick({page:true}).extend({projectId:objectId}),req.query);
@@ -58,7 +58,7 @@ if(!state)throw new HttpError(400,"VALIDATION_ERROR","Authorization expired or d
 const actor=String(state.actorId);
 if(!Number.isSafeInteger(state.sessionVersion)||!await ctx.users.exists({_id:actor,sessionVersion:state.sessionVersion}))throw new HttpError(401,"UNAUTHENTICATED","Authorization session expired. Start again from IssueFlow.");
 await access(ctx,String(state.projectId),actor,{owner:true,write:true});
-if(input.error||!input.code){res.redirect(303,`/projects/${String(state.projectId)}/integrations?github=denied`);return;}
+if(input.error||!input.code){res.redirect(303,`${webOrigin??""}/projects/${String(state.projectId)}/integrations?github=denied`);return;}
 const tokens=await config!.provider.exchange(input.code),viewer=await config!.provider.viewer(tokens.access_token);
 const existing=await ctx.githubGrants.findOne({githubId:String(viewer.id)});
 if(existing&&String(existing.actorId)!==actor)throw new HttpError(409,"VERSION_CONFLICT","GitHub account is already linked to another account.");
@@ -67,7 +67,7 @@ if(grant.githubId&&grant.githubId!==String(viewer.id)&&await ctx.githubConnectio
 grant.set({githubId:String(viewer.id),login:viewer.login,token:seal(tokens.access_token,config!.encryptionKey),refreshToken:tokens.refresh_token?seal(tokens.refresh_token,config!.encryptionKey):undefined,expiresAt:tokens.expires_in?new Date(Date.now()+tokens.expires_in*1000):undefined});
 await grant.save();
 res.set("Cache-Control","no-store");
-res.redirect(303,`/projects/${String(state.projectId)}/integrations?github=authorized`);
+res.redirect(303,`${webOrigin??""}/projects/${String(state.projectId)}/integrations?github=authorized`);
 });
 router.get("/github/repositories",async(req,res)=>{
 const input=parse(pagination.pick({page:true}).extend({projectId:objectId,installationId:providerId}),req.query);

@@ -6,9 +6,13 @@ export default createApp(
   env.WEB_ORIGIN,
   {
     state: database.state,
-    async ping() {
+    async ready() {
       await ensureConnection(env.MONGODB_URI);
       return database.ping();
+    },
+    async ping() {
+      await ensureConnection(env.MONGODB_URI);
+      return database.state() === "connected";
     },
   },
   false,

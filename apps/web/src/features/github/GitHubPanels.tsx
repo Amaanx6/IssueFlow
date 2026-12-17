@@ -215,7 +215,7 @@ type Page<T> = { data: T[]; meta: { hasMore: boolean } };
 async function discover<T>(path: string, params: Record<string, string>, signal: AbortSignal): Promise<T[]> {
   const rows: T[] = [];
   for (let page = 1; ; page++) {
-    const { data } = await http.get<Page<T>>(path, { params: { ...params, page }, signal });
+    const { data } = await http.get<Page<T>>(path, { params: { ...params, page }, signal, timeout: 30000 });
     rows.push(...data.data);
     if (!data.meta.hasMore) return rows;
   }
@@ -223,6 +223,7 @@ async function discover<T>(path: string, params: Record<string, string>, signal:
 
 function githubError(error: unknown) {
   if (isAxiosError(error)) {
+    if (error.code === "ECONNABORTED") return "GitHub took too long to respond. Refresh before retrying.";
     if (error.response?.status === 503) return "GitHub integration is unavailable. Check server configuration or try again.";
     if (error.response?.status === 409) return "The project or repository changed. Refresh and try again.";
     if (error.response?.status === 403) return "GitHub access denied. Check your authorization and repository permissions.";
@@ -244,8 +245,8 @@ export function ProjectGitHubSection({ projectId, projectVersion, isOwner, userI
   const conn = useQuery({ queryKey: connectionKey, enabled: isOwner,
     queryFn: async ({ signal }) => (await http.get<{ data: ProjectGitHubInfo }>(`/projects/${projectId}/github`, { signal })).data.data });
   const disconnected = conn.data?.state === "disconnected";
-  const auth = useQuery({ queryKey: ["github-auth", ...scope], enabled: isOwner && disconnected,
-    queryFn: async ({ signal }) => (await http.get<{ data: { authorized: boolean; login: string | null } }>("/github/status", { params: { projectId }, signal })).data.data });
+  const auth = useQuery({ queryKey: ["github-auth", ...scope], enabled: isOwner && disconnected, staleTime: 0, refetchOnMount: "always",
+    queryFn: async ({ signal }) => (await http.get<{ data: { authorized: boolean; login: string | null; installationUrl: string | null } }>("/github/status", { params: { projectId }, signal })).data.data });
   const installs = useQuery({ queryKey: ["github-installations", ...scope], enabled: isOwner && disconnected && auth.data?.authorized === true,
     queryFn: ({ signal }) => discover<Installation>("/github/installations", { projectId }, signal) });
   const repos = useQuery({ queryKey: ["github-repositories", ...scope, installationId], enabled: isOwner && disconnected && auth.data?.authorized === true && !!installationId,
@@ -261,7 +262,7 @@ export function ProjectGitHubSection({ projectId, projectVersion, isOwner, userI
   }, onError: e => setError(githubError(e)) });
   const connect = useMutation({ mutationFn: async () => {
     await http.post(`/projects/${projectId}/github`, { version: projectVersion, installationId, repositoryId, consent: true,
-      priorityLabels: { low: "priority:low", medium: "priority:medium", high: "priority:high", urgent: "priority:urgent" }, mappings: [] });
+      priorityLabels: { low: "priority:low", medium: "priority:medium", high: "priority:high", urgent: "priority:urgent" }, mappings: [] }, { timeout: 60000 });
   }, onSuccess: async () => { setError(null); setNotice("Repository connected."); setConsent(false); await refresh(); },
   onError: e => { setError(githubError(e)); void refresh(); } });
   const disconnect = useMutation({ mutationFn: async () => {
@@ -272,15 +273,15 @@ export function ProjectGitHubSection({ projectId, projectVersion, isOwner, userI
   const busy = authorize.isPending || connect.isPending || disconnect.isPending;
   const queryError = conn.error || (disconnected && (auth.error || installs.error || repos.error));
   return <section className="rounded-xl border bg-[var(--muted)] p-5 space-y-4 text-sm">
-    <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold flex items-center gap-2"><GitBranch size={18} /> GitHub</h2><p className="mt-1 text-muted-foreground">Connect a repository to synchronize issues and track pull requests.</p></div><span className="capitalize text-xs text-muted-foreground">{conn.data?.state ?? "Unknown"}</span></div>
+    <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold flex items-center gap-2"><GitBranch size={18} /> GitHub</h2><p className="mt-1 text-muted-foreground">Connect a repository to synchronize issues and track pull requests.</p></div><span className="capitalize text-xs text-muted-foreground">{disconnected && auth.data?.authorized ? "Authorized · repository required" : conn.data?.state ?? "Unknown"}</span></div>
     {conn.isPending && <p role="status">Checking integration…</p>}
     {queryError && <div role="alert" className="feedback">{githubError(queryError)} <button className="secondary px-3 py-1" onClick={() => { void conn.refetch(); if (disconnected) { void auth.refetch(); if (auth.data?.authorized) void installs.refetch(); if (installationId) void repos.refetch(); } }}>Retry</button></div>}
     {disconnected && !conn.isError && <>
       {auth.isPending && <p role="status">Checking authorization…</p>}
-      {auth.data && <div className="flex flex-wrap items-center gap-3"><button className="primary px-4 min-h-10" disabled={busy} onClick={() => { setError(null); authorize.mutate(); }}>{authorize.isPending ? "Redirecting…" : auth.data.authorized ? "Reauthorize GitHub" : "Connect GitHub"}</button>{auth.data.authorized && <span>Authorized as {auth.data.login}</span>}</div>}
+      {auth.data && <div className="flex flex-wrap items-center gap-3"><button className="primary px-4 min-h-10" disabled={busy} onClick={() => { setError(null); authorize.mutate(); }}>{authorize.isPending ? "Redirecting…" : auth.data.authorized ? "Reauthorize GitHub" : "Authorize GitHub"}</button>{auth.data.authorized && <span>Authorized as {auth.data.login}</span>}</div>}
       {auth.data?.authorized && <form className="space-y-3" onSubmit={(e: FormEvent) => { e.preventDefault(); if (consent && installationId && repositoryId && !busy && !repos.isError) { setError(null); setNotice(null); connect.mutate(); } }}>
         <p className="text-muted-foreground">Install the app on your GitHub account if you have not already done so.</p>
-        <a href="https://github.com/apps/issueflow-integration/installations/new" target="_blank" rel="noreferrer" className="text-primary hover:underline">Install or manage GitHub App <ExternalLink size={12} className="inline" /></a>
+        <a href={auth.data.installationUrl ?? "https://github.com/apps/issueflow-integration/installations/new"} target="_blank" rel="noreferrer" className="text-primary hover:underline">Install or manage GitHub App <ExternalLink size={12} className="inline" /></a>
         <button type="button" className="secondary ml-3 px-3 py-1" onClick={() => { void installs.refetch(); if (installationId) void repos.refetch(); }}>Refresh repositories</button>
         <label className="block" htmlFor="github-installation">GitHub account<WorkspaceSelect id="github-installation" className="entry mt-1" value={installationId} disabled={busy || installs.isFetching} onChange={e => { setInstallationId(e.target.value); setRepositoryId(""); setConsent(false); }}><option value="">{installs.isFetching ? "Loading accounts…" : "Select account"}</option>{installs.data?.map(i => <option key={i.id} value={i.id}>{i.login}</option>)}</WorkspaceSelect></label>
         {installs.data?.length === 0 && <p>No installations found. Install the app and refresh.</p>}

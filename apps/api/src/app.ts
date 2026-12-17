@@ -14,6 +14,7 @@ import { health, ready, type DatabaseState } from "@issueflow/shared";
 export interface Database {
   state(): DatabaseState;
   ping(): Promise<boolean>;
+  ready?(): Promise<boolean>;
 }
 export function createApp(
   origin: string,
@@ -23,7 +24,12 @@ export function createApp(
 ): express.Express {
   const app = express();
   app.disable("x-powered-by");
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
+    const started = performance.now();
+    res.on("finish", () => {
+      const duration = Math.round(performance.now() - started);
+      if (duration > 1000) console.info("Slow request", req.method, res.statusCode, duration, res.get("X-Request-ID"));
+    });
     res.set({ "X-Request-ID": randomUUID(), "Cache-Control": "no-store" });
     next();
   });
@@ -82,7 +88,7 @@ export function createApp(
     res.json(health.parse({ data: { status: "ok", database: db.state() } }));
   });
   app.get("/api/ready", async (_req, res) => {
-    if (!(await db.ping().catch(() => false)))
+    if (!(await (db.ready?.() ?? db.ping()).catch(() => false)))
       return fail(res, 503, "DB_UNAVAILABLE", "Database unavailable.");
     res.json(ready.parse({ data: { status: "ready" } }));
   });
@@ -94,7 +100,7 @@ export function createApp(
   if (auth)
     app.use(
       "/api",
-      featureRoutes(auth, () => db.ping()),
+      featureRoutes({ ...auth, webOrigin: origin }, () => db.ping()),
     );
   app.use("/api", (_req, res) =>
     fail(res, 404, "NOT_FOUND", "Route not found."),

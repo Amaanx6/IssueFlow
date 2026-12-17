@@ -36,7 +36,7 @@ if(c&&remote)await new ctx.githubOperations({dedupeKey:"delivery:"+deliveryId,co
 else{delivery.processedAt=new Date();delivery.expiresAt=new Date(Date.now()+7*86400000);await delivery.save({session});}
 });
 }catch(error){if(!(error instanceof Error&&"code" in error&&error.code===11000))throw error;}
-if(payload.repository){
+if(payload.repository&&!config.deferSync){
 try{
 const c=await ctx.githubConnections.findOne({installationId,repositoryId:String(payload.repository.id),active:true,state:"connected"}).select("_id");
 if(c)await runGithub(ctx,config,1,String(c._id));

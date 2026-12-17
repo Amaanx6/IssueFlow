@@ -25,6 +25,8 @@ const result = z
       .refine((v) => new URL(v).origin === v)
       .default("http://localhost:5173"),
     MONGODB_URI: z.string().default(""),
+    GITHUB_DEFER_SYNC: z.enum(["true", "false"]).default("false"),
+    GITHUB_APP_SLUG: z.string().regex(/^[a-z0-9-]+$/).optional(),
     GITHUB_APP_ID: z.string().optional(),
     GITHUB_CLIENT_ID: z.string().optional(),
     GITHUB_CLIENT_SECRET: z.string().optional(),
@@ -49,6 +51,12 @@ if (
 )
   throw Error("Production requires HTTPS origin and MongoDB URI");
 
+if (env.GITHUB_CLIENT_ID && env.GITHUB_CALLBACK_URL) {
+  const callback = new URL(env.GITHUB_CALLBACK_URL);
+  if (callback.origin !== env.WEB_ORIGIN || callback.pathname !== "/api/github/callback" || callback.search || callback.hash)
+    throw Error("GITHUB_CALLBACK_URL must match WEB_ORIGIN and /api/github/callback");
+}
+
 export const githubConfig: GitHubConfig | undefined =
   env.GITHUB_APP_ID &&
   env.GITHUB_CLIENT_ID &&
@@ -66,6 +74,8 @@ export const githubConfig: GitHubConfig | undefined =
           privateKey: env.GITHUB_PRIVATE_KEY.replace(/\\n/g, "\n"),
           callbackUrl: env.GITHUB_CALLBACK_URL,
         }),
+        installationUrl: `https://github.com/apps/${env.GITHUB_APP_SLUG ?? "issueflow-integration"}/installations/new`,
+        deferSync: env.GITHUB_DEFER_SYNC === "true",
         webhookSecret: env.GITHUB_WEBHOOK_SECRET,
         workerSecret: env.GITHUB_WORKER_SECRET,
         encryptionKey: env.GITHUB_ENCRYPTION_KEY,

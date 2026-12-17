@@ -14,7 +14,7 @@ export function featureRoutes(
   const ctx = context(config),
     router = Router();
   const authenticate = createAuthMiddleware(ctx.users, config.secret, ping);
-  const github = githubRoutes(ctx, config.github, config.secret, ping);
+  const github = githubRoutes(ctx, config.github, config.secret, ping, config.webOrigin);
   // OAuth redirects carry a one-time state, not an authenticated API request.
   router.get("/github/callback", github);
   router.use((req, res, next) => {
