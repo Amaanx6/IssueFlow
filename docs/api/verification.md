@@ -1,8 +1,9 @@
-# Backend Acceptance & Contract Freeze (Phase 3.7)
+# Backend Acceptance & Contract Freeze
 
 - **Verified contract version:** `0.3.7` (`docs/api/openapi.yaml`)
 - **Postman collection:** `docs/api/postman_collection.json`
 - **Coverage matrix:** `docs/api/coverage.md`
+- **Automated check script:** `scripts/verify-release-candidate.ps1`
 
 ## Clean API-Only Verification Procedure
 
@@ -10,9 +11,9 @@
 2. Install and build:
    ```powershell
    pnpm install --frozen-lockfile
-   pnpm build
+   pnpm run build
    ```
-3. Run the full automated suite against the isolated test database:
+3. Run the automated suite against the isolated test database:
    ```powershell
    pnpm lint
    pnpm typecheck
@@ -31,6 +32,6 @@
 
 ## Verification Status & Known Limitations
 
-- **Local execution status:** Pending local run after applying `github-sync-and-api-contract-clean.patch`. Record the tested commit hash and command outputs below after running `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:integration`, and `pnpm build`.
+- **Local execution status:** Run `scripts/verify-release-candidate.ps1` and record the tested commit hash and command outputs after running `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:integration`, and `pnpm run build`.
 - **Live GitHub sandbox round trip:** Fixture-based integration tests (`apps/api/test/github.integration.ts`) cover signature validation, worker auth, delivery deduplication, bidirectional sync, PR merge non-closure, completed closure, and installation revocation. Live GitHub App round-trip verification requires authorized sandbox credentials (`GITHUB_APP_ID`, `GITHUB_TEST_INSTALLATION_ID`, `GITHUB_TEST_REPOSITORY_ID`).
 - **Approved deferrals:** None.
