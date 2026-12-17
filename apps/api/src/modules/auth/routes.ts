@@ -3,8 +3,13 @@ import { isIP } from "node:net";
 import bcrypt from "bcryptjs";
 import type { Connection } from "mongoose";
 import { registerInput, loginInput } from "@issueflow/shared";
-import { issueSession, type SessionConfig } from "../../middleware/session.js";
+import { createAuthMiddleware, verifiedSession } from "../../middleware/auth.js";
 import { fail } from "../../middleware/errors.js";
+import {
+  issueSession,
+  cookieName,
+  type SessionConfig,
+} from "../../middleware/session.js";
 import { userModel, publicUser } from "./user.js";
 import { limitModel, retryAfter } from "./limit.js";
 
@@ -113,6 +118,26 @@ export function authRoutes(
       );
     issueSession(res, user, config);
     res.json({ data: publicUser(user) });
+  });
+  const authenticate = createAuthMiddleware(users, config.secret, ping);
+  router.get("/me", authenticate, (req, res) => {
+    res.json({ data: req.user });
+  });
+  router.post("/logout", async (req, res) => {
+    const session = verifiedSession(req, config.secret);
+    if (session) {
+      if (!(await ping().catch(() => false)))
+        return fail(res, 503, "DB_UNAVAILABLE", "Database unavailable.");
+      // Only revoke the version that signed this request, even on retries.
+      await users.updateOne(session, { $inc: { sessionVersion: 1 } });
+    }
+    res.clearCookie(cookieName, {
+      httpOnly: true,
+      secure: config.secure,
+      sameSite: "lax",
+      path: "/",
+    });
+    res.status(204).end();
   });
   return router;
 }
