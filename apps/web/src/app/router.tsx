@@ -1,8 +1,12 @@
 import { lazy, Suspense, useLayoutEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { MotionConfig } from "motion/react";
-import { LandingPage } from "@/features/landing/LandingPage";
 
+const LandingPage = lazy(() =>
+  import("@/features/landing/LandingPage").then((module) => ({
+    default: module.LandingPage,
+  })),
+);
 const AccountPages = lazy(() => import("./AccountPages"));
 
 export function Router() {
