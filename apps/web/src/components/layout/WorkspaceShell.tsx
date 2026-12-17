@@ -6,6 +6,7 @@ import {
   ChevronsUpDown,
   CheckSquare,
   FolderKanban,
+  Github,
   LayoutGrid,
   LogOut,
   Settings,
@@ -112,6 +113,9 @@ export function WorkspaceShell({
   }, []);
 
   const unreadCount = inboxQuery.data ?? 0;
+  const currentProjectId = /^\/projects\/([^/]+)\//.exec(pathname)?.[1];
+  const githubProject = recentQuery.data?.find(p => p.id === currentProjectId && p.viewerRole === "owner");
+  const githubTarget = githubProject ? `/projects/${githubProject.id}/integrations` : "/projects";
 
   const navClass = (active: boolean) =>
     active
@@ -193,6 +197,9 @@ export function WorkspaceShell({
                 {unreadCount}
               </span>
             )}
+          </Link>
+          <Link to={githubTarget} onClick={() => setNavOpen(false)} className={`${navClass(pathname.endsWith("/integrations"))} text-primary`} aria-current={pathname.endsWith("/integrations") ? "page" : undefined}>
+            <Github size={16} aria-hidden className="text-primary" /> <span>GitHub integrations</span>
           </Link>
         </nav>
         {recentQuery.data && recentQuery.data.length > 0 && (

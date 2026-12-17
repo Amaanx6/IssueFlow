@@ -36,7 +36,7 @@ import {
   type IssueSummary,
 } from "@issueflow/shared";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
-import { IssueGitHubPanel } from "@/features/github/GitHubPanels";
+import { GitHubProjectAction, IssueGitHubPanel } from "@/features/github/GitHubPanels";
 import { http } from "@/lib/http";
 
 type LabelItem = { id: string; name: string; color: "lime" | "blue" | "amber" | "violet" };
@@ -1641,6 +1641,7 @@ export function IssuesWorkspace({
         <div className="flex items-center gap-2">
           {mode === "project-issues" && projectId && (
             <>
+              {projectQuery.data?.viewerRole === "owner" && <GitHubProjectAction projectId={projectId} userId={user.id} />}
               <Link
                 to={`/projects/${projectId}/board`}
                 className="secondary min-h-11 px-3 text-xs"

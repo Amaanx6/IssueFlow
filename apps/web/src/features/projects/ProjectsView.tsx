@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
-import { FolderKanban, FolderPlus, UserPlus, X } from "lucide-react";
+import { FolderKanban, FolderPlus, Github, Settings, UserPlus, X } from "lucide-react";
 import {
   pageMeta,
   projectDetail,
@@ -14,7 +14,7 @@ import {
   type ProjectSummary,
 } from "@issueflow/shared";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
-import { ProjectGitHubSection } from "@/features/github/GitHubPanels";
+import { GitHubProjectAction, ProjectGitHubSection } from "@/features/github/GitHubPanels";
 import { http } from "@/lib/http";
 
 type PagedProjects = {
@@ -509,13 +509,17 @@ export function ProjectsView({
                     </p>
                   )}
                 </div>
-                <span className="rounded-lg border bg-[var(--raised)] px-3 py-1 text-xs font-medium capitalize text-muted-foreground">
-                  {project.viewerRole}
-                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  {isOwner && mode !== "integrations" && <GitHubProjectAction projectId={project.id} userId={user.id} />}
+                  <span className="rounded-lg border bg-[var(--raised)] px-3 py-1 text-xs font-medium capitalize text-muted-foreground">{project.viewerRole}</span>
+                </div>
               </div>
             </section>
 
-            <nav className="flex gap-4 text-sm"><Link to={`/projects/${projectId}/members`}>Members & settings</Link><Link to={`/projects/${projectId}/integrations`}>Integrations</Link></nav>
+            <nav aria-label="Project settings navigation" className="flex flex-wrap gap-2 border-b pb-3">
+              <Link aria-current={mode === "members" ? "page" : undefined} className={mode !== "integrations" ? "secondary px-3 text-sm text-foreground" : "px-3 inline-flex items-center gap-2 text-muted-foreground hover:text-foreground"} to={`/projects/${projectId}/members`}><Settings size={16} aria-hidden /> Members &amp; settings</Link>
+              <Link aria-current={mode === "integrations" ? "page" : undefined} className={mode === "integrations" ? "primary px-3 text-sm" : "secondary px-3 text-sm text-primary"} to={`/projects/${projectId}/integrations`}><Github size={16} aria-hidden /> GitHub integrations</Link>
+            </nav>
             {mode === "integrations" ? <ProjectGitHubSection key={project.id} projectId={project.id} projectVersion={project.version} isOwner={isOwner} userId={user.id} /> : <>
             <section className="rounded-xl border bg-[var(--muted)] p-4">
               <div className="mb-3 flex items-center justify-between">
@@ -668,7 +672,7 @@ export function ProjectsView({
                 <td className="text-muted-foreground">{p.key}</td>
                 <td><span className="workspace-person"><span className="workspace-mini-avatar" aria-hidden>{p.owner.name.slice(0, 1).toUpperCase()}</span>{p.owner.name}</span></td>
                 <td>{p.memberCount}</td><td className="capitalize">{p.viewerRole}</td>
-                <td><div className="flex flex-wrap gap-3"><Link to={`/projects/${p.id}/members`} className="workspace-text-action">Members</Link><Link to={`/projects/${p.id}/issues`} className="workspace-text-action">Open issues ›</Link></div></td>
+                <td><div className="flex flex-wrap gap-3"><Link to={`/projects/${p.id}/members`} className="workspace-text-action">Members</Link>{p.viewerRole === "owner" && <Link to={`/projects/${p.id}/integrations`} className="inline-flex items-center gap-1.5 text-primary hover:underline"><Github size={15} aria-hidden /> GitHub</Link>}<Link to={`/projects/${p.id}/issues`} className="workspace-text-action">Open issues ›</Link></div></td>
               </tr>
             ))}</tbody>
           </table>
