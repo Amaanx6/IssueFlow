@@ -2,7 +2,11 @@ import { env } from "./config/env.js";
 import { database, connect, disconnect } from "./config/database.js";
 import { createApp } from "./app.js";
 
-const server = createApp(env.WEB_ORIGIN, database).listen(env.PORT, () => {
+const server = createApp(
+  env.WEB_ORIGIN,
+  database,
+  env.NODE_ENV === "production",
+).listen(env.PORT, () => {
   console.info("API listening on", env.PORT);
   void connect(env.MONGODB_URI);
 });

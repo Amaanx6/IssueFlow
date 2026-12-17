@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+import { extname } from "node:path";
 import express, { type Response, type ErrorRequestHandler } from "express";
 import { randomUUID } from "node:crypto";
 import {
@@ -16,7 +18,11 @@ function fail(res: Response, status: number, code: ErrorCode, message: string) {
     .status(status)
     .json({ error: { code, message, requestId: res.get("X-Request-ID") } });
 }
-export function createApp(origin: string, db: Database): express.Express {
+export function createApp(
+  origin: string,
+  db: Database,
+  standalone = false,
+): express.Express {
   const app = express();
   app.disable("x-powered-by");
   app.use((_req, res, next) => {
@@ -59,6 +65,24 @@ export function createApp(origin: string, db: Database): express.Express {
       return fail(res, 503, "DB_UNAVAILABLE", "Database unavailable.");
     res.json(ready.parse({ data: { status: "ready" } }));
   });
+  app.use("/api", (_req, res) =>
+    fail(res, 404, "NOT_FOUND", "Route not found."),
+  );
+  if (standalone) {
+    const root = fileURLToPath(
+      new URL("../../../apps/web/dist/", import.meta.url),
+    );
+    app.use(express.static(root, { index: false }));
+    app.get("/{*path}", (req, res, next) => {
+      if (
+        extname(req.path) ||
+        req.path.startsWith("/assets/") ||
+        !req.get("Accept")?.includes("text/html")
+      )
+        return next();
+      res.sendFile("index.html", { root });
+    });
+  }
   app.use((_req, res) => fail(res, 404, "NOT_FOUND", "Route not found."));
   const errors: ErrorRequestHandler = (err, _req, res, next) => {
     if (res.headersSent) return next(err);

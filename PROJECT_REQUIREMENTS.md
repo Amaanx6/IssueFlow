@@ -368,6 +368,12 @@ The initial scaffold uses `pnpm install` to generate the lockfile. Subsequent re
 
 ### Deployment target
 
+**Vercel production target.** Use one project rooted at the repository, Node 24, the pinned pnpm release, frozen install and Turbo build. Publish apps/web/dist as static assets. Route /api and its descendants to a Node function exporting the Express app. Keep the original path, method and query. Serve index.html for React Router HTML navigations only. Unknown API paths stay JSON 404 and missing assets stay 404. Check direct links, cookies over HTTPS, cold and warm requests and production builds before release. Public deployment requires separate authorization.
+
+Set NODE_ENV=production, WEB_ORIGIN to the exact HTTPS origin, MONGODB_URI to the application database and JWT_SECRET to a private random secret in host settings. Never expose them through VITE_ variables or use application data for previews or tests. Reuse one bounded MongoDB connection pool and pending connection promise per warm instance. Retry failed initialization on later requests. Do not listen, schedule background retries or disconnect per request in the function. Use atomic, expiring MongoDB rate limits shared across instances. Only trust platform-provided client addresses on Vercel. Enforce section 7 host-only Secure cookies and same-origin mutation checks.
+
+**Standalone Node target.** Keep the following long-running server path for local production checks and alternate hosting.
+
 Build the Vite client and API in one pipeline. Use one Node host with HTTPS and MongoDB Atlas. Express mounts `/api` and its JSON 404 handler before serving `apps/web/dist`. Serve the SPA entry for eligible HTML navigation requests only. A missing API route or asset must not return the HTML shell. Resolve paths from built files and test a direct browser refresh on an issue link.
 
 Provide a root `pnpm start` for production. Keep secrets in host configuration. Set the public origin, verify readiness and test cookie behavior over HTTPS. Use the host-assigned port. CI runs a frozen install, static checks, unit tests, isolated MongoDB integration tests, build and browser smoke test. Check that the API uses a test DB throughout CI. Do not expose credentials to untrusted pull requests.

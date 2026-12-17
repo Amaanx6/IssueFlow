@@ -17,6 +17,20 @@ export const database: Database = {
     );
   },
 };
+let pending: Promise<typeof mongoose> | undefined;
+export function ensureConnection(uri: string) {
+  if (connection.readyState === 1) return Promise.resolve(mongoose);
+  pending ??= mongoose
+    .connect(uri, {
+      maxPoolSize: 5,
+      serverSelectionTimeoutMS: 2500,
+      heartbeatFrequencyMS: 2000,
+    })
+    .finally(() => {
+      pending = undefined;
+    });
+  return pending;
+}
 let closing = false;
 let retry: NodeJS.Timeout | undefined;
 export async function connect(uri: string, delay = 1000) {
@@ -25,10 +39,7 @@ export async function connect(uri: string, delay = 1000) {
     return;
   }
   try {
-    await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 2500,
-      heartbeatFrequencyMS: 2000,
-    });
+    await ensureConnection(uri);
   } catch {
     if (closing) return;
     console.warn("MongoDB unavailable. Retrying connection.");

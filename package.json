@@ -11,7 +11,8 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "dev": "turbo run dev",
-    "format": "prettier --write \"apps/**/*.{ts,tsx,css}\" \"packages/*/src/**/*.ts\""
+    "format": "prettier --write \"apps/**/*.{ts,tsx,css}\" \"packages/*/src/**/*.ts\"",
+    "start": "node apps/api/dist/server.js"
   },
   "devDependencies": {
     "turbo": "2.11.16",
