@@ -10,7 +10,10 @@
     "cssVariables": true
   },
   "iconLibrary": "lucide",
-  "registries": { "@kokonutui": "https://kokonutui.com/r/{name}.json", "@bklit": "https://ui.bklit.com/r/{name}.json" },
+  "registries": {
+    "@kokonutui": "https://kokonutui.com/r/{name}.json",
+    "@bklit": "https://ui.bklit.com/r/{name}.json"
+  },
   "aliases": {
     "components": "@/components",
     "ui": "@/components/ui",
