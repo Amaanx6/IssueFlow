@@ -46,6 +46,7 @@ export function LandingPage() {
   }
   return (
     <div id="top" className="landing">
+      <InteractiveDotGrid />
       <header
         onKeyDown={(e) => {
           if (e.key === "Escape") {
@@ -95,7 +96,6 @@ export function LandingPage() {
       </header>
       <main>
         <section className="hero">
-          <InteractiveDotGrid />
           <motion.h1 {...reveal}>
             Less tracking.
             <br />

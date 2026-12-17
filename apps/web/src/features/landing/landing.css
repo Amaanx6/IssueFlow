@@ -3,6 +3,10 @@
   margin: auto;
   padding-inline: var(--gutter);
 }
+.landing {
+  position: relative;
+  isolation: isolate;
+}
 .landing header {
   position: sticky;
   top: 0;
@@ -65,16 +69,12 @@
   padding: 96px 16px 80px;
 }
 .dots {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  width: 100vw;
+  height: 100vh;
   z-index: -1;
   pointer-events: none;
-  mask-image:
-    radial-gradient(ellipse 38% 55%, #0002, black),
-    linear-gradient(black 74%, transparent);
-  mask-composite: intersect;
 }
 .hero h1 {
   font: var(--display);

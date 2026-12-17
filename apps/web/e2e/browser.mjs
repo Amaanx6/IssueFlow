@@ -81,7 +81,26 @@ try {
       await filters.getByRole("button", { name: "Fewer filters" }).click();
     }
     if (width === 1440) {
-      await page.mouse.move(245, 300);
+      const canvas = page.locator(".dots");
+      await expect(canvas).toBeVisible();
+      expect(await canvas.boundingBox()).toMatchObject({
+        x: 0,
+        y: 0,
+        width: 1440,
+        height: 900,
+      });
+      await page.mouse.move(10, 10);
+      await page.waitForTimeout(100);
+      const before = await canvas.evaluate((el) => el.toDataURL());
+      expect(
+        await page.evaluate(
+          () => document.elementFromPoint(245, 700)?.closest(".workspace") != null,
+        ),
+      ).toBe(true);
+      await page.mouse.move(245, 700);
+      await page.waitForTimeout(120);
+      const after = await canvas.evaluate((el) => el.toDataURL());
+      expect(after).not.toBe(before);
       await shot("dots");
       await page.mouse.move(720, 40);
     }

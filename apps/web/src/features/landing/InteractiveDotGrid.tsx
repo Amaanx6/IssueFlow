@@ -4,7 +4,7 @@ export function InteractiveDotGrid() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!,
-      hero = canvas.parentElement!,
+      landing = canvas.parentElement!,
       ctx = canvas.getContext("2d");
     if (!ctx) return;
     const quiet = matchMedia(
@@ -76,8 +76,8 @@ export function InteractiveDotGrid() {
       if (moving) schedule();
     }
     function resize() {
-      width = hero.clientWidth;
-      height = hero.clientHeight;
+      width = innerWidth;
+      height = innerHeight;
       const ratio = Math.min(devicePixelRatio, 2);
       canvas.width = width * ratio;
       canvas.height = height * ratio;
@@ -100,9 +100,8 @@ export function InteractiveDotGrid() {
     }
     function move(event: PointerEvent) {
       if (quiet.matches || event.pointerType === "touch") return;
-      const rect = hero.getBoundingClientRect(),
-        nx = event.clientX - rect.left,
-        ny = event.clientY - rect.top;
+      const nx = event.clientX,
+        ny = event.clientY;
       if (inside) speed = Math.min(8, Math.hypot(nx - x, ny - y) * 0.35);
       x = nx;
       y = ny;
@@ -124,19 +123,19 @@ export function InteractiveDotGrid() {
       visible = !!entries[0]?.isIntersecting;
       sync();
     });
-    const size = new ResizeObserver(resize);
-    observer.observe(hero);
-    size.observe(hero);
-    hero.addEventListener("pointermove", move);
-    hero.addEventListener("pointerleave", leave);
+    observer.observe(landing);
+    resize();
+    window.addEventListener("resize", resize);
+    landing.addEventListener("pointermove", move);
+    landing.addEventListener("pointerleave", leave);
     document.addEventListener("visibilitychange", sync);
     quiet.addEventListener("change", resize);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      size.disconnect();
-      hero.removeEventListener("pointermove", move);
-      hero.removeEventListener("pointerleave", leave);
+      window.removeEventListener("resize", resize);
+      landing.removeEventListener("pointermove", move);
+      landing.removeEventListener("pointerleave", leave);
       document.removeEventListener("visibilitychange", sync);
       quiet.removeEventListener("change", resize);
     };
