@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import mongoose from "mongoose";
+import { context } from "../src/modules/context.js";
 import { createApp } from "../src/app.js";
 import { assertTestUri } from "./isolation.js";
 
@@ -33,6 +34,19 @@ try {
   const address = server.address();
   if (!address || typeof address === "string") throw Error("Missing port");
   const origin = "http://127.0.0.1:" + address.port;
+  const config = {
+    connection,
+    prefix,
+    secret: randomBytes(64).toString("hex"),
+    secure: false,
+    vercel: false,
+  };
+  const ctx = context(config);
+  await Promise.all(
+    Object.values(ctx)
+      .filter((model) => typeof model === "function" && "createIndexes" in model)
+      .map((model) => (model as typeof ctx.projects).createIndexes()),
+  );
   server.on(
     "request",
     createApp(
@@ -42,13 +56,7 @@ try {
         ping: async () => connection.readyState === 1,
       },
       true,
-      {
-        connection,
-        prefix,
-        secret: randomBytes(64).toString("hex"),
-        secure: false,
-        vercel: false,
-      },
+      config,
     ),
   );
   const script = fileURLToPath(
@@ -71,10 +79,8 @@ try {
   server.close();
   try {
     if (connection.readyState === 1 && connection.name === "issueflow_test") {
-      for (const suffix of ["users", "auth_windows"]) {
-        const name = prefix + suffix;
-        if (await connection.db!.listCollections({ name }).hasNext())
-          await connection.db!.dropCollection(name);
+      for (const { name } of await connection.db!.listCollections().toArray()) {
+        if (name.startsWith(prefix)) await connection.db!.dropCollection(name);
       }
     }
   } finally {

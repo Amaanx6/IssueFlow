@@ -3,9 +3,11 @@ import process from "node:process";
 import console from "node:console";
 import { URL } from "node:url";
 import { chromium, expect } from "@playwright/test";
+import { mkdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 const origin = process.argv[2];
+await mkdir(new URL("../test-results/", import.meta.url), { recursive: true });
 const browser = await chromium.launch({ channel: "chromium" });
 try {
   const page = await browser.newPage({ baseURL: origin });
@@ -182,7 +184,7 @@ try {
   await url("/dashboard");
   await page.reload();
   await expect(page.getByText(email)).toBeVisible();
-  await expect(page.getByRole("heading")).toContainText("Sara Patel");
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   for (const width of widths) {
     await size(width);
     await shot("dashboard-" + width);
@@ -214,9 +216,71 @@ try {
   await click("Sign in");
   await url("/dashboard");
   await expect(page.getByText(email)).toBeVisible();
+  // Independent cookie jars exercise the production HTTP stack and private routes.
+  const member = await browser.newContext({ baseURL: origin });
+  const outsider = await browser.newContext({ baseURL: origin });
+  const headers = { Origin: origin, "X-IssueFlow-Request": "1" };
+  const register = async (ctx, name) => {
+    const email = randomUUID() + "@example.org";
+    const response = await ctx.request.post("/api/auth/register", {
+      headers, data: { name, email, password: randomUUID() },
+    });
+    expect(response.status()).toBe(201);
+    return { ...(await response.json()).data, email };
+  };
+  try {
+    const teammate = await register(member, "QA Teammate");
+    await register(outsider, "QA Outsider");
+    const created = await page.request.post("/api/projects", {
+      headers, data: { name: "QA Checkout", key: "QA" },
+    });
+    expect(created.status()).toBe(201);
+    const project = (await created.json()).data;
+    const projectPath = "/api/projects/" + project.id;
+    expect((await page.request.post(projectPath + "/members", {
+      headers, data: { email: teammate.email, version: project.version },
+    })).status()).toBe(201);
+    const issueResponse = await page.request.post(projectPath + "/issues", {
+      headers, data: { title: "QA payment retry", assigneeId: teammate.id },
+    });
+    expect(issueResponse.status()).toBe(201);
+    const issue = (await issueResponse.json()).data;
+    const issuePath = "/api/issues/" + issue.id;
+    const privatePath = "/issues/" + issue.id;
+    const memberPage = await member.newPage();
+    await memberPage.goto(privatePath);
+    await expect(memberPage.getByText(issue.title, { exact: true }).first()).toBeVisible();
+    await memberPage.reload();
+    await expect(memberPage.getByText(issue.title, { exact: true }).first()).toBeVisible();
+    const changed = await member.request.patch(issuePath, {
+      headers, data: { version: issue.version, status: "done" },
+    });
+    expect(changed.status()).toBe(200);
+    const stale = await page.request.patch(issuePath, {
+      headers, data: { version: issue.version, status: "in_progress" },
+    });
+    expect(stale.status()).toBe(409);
+    const current = await page.request.get(issuePath);
+    expect((await current.json()).data.status).toBe("done");
+    const denied = await outsider.request.get(issuePath);
+    expect(denied.status()).toBe(404);
+    expect(await denied.text()).not.toContain(issue.title);
+    const outsiderPage = await outsider.newPage();
+    await outsiderPage.goto(privatePath);
+    await expect(outsiderPage.getByText("Issue unavailable", { exact: true })).toBeVisible();
+    expect((await outsider.request.get(projectPath)).status()).toBe(404);
+    const summary = await outsider.request.get("/api/dashboard");
+    expect(summary.status()).toBe(200);
+    const counts = (await summary.json()).data.counts;
+    expect(counts.open).toBe(0);
+    expect(counts.done).toBe(0);
+  } finally {
+    await member.close();
+    await outsider.close();
+  }
   expect(errors).toEqual([]);
   console.log(
-    "Five responsive widths, reduced motion, demo, auth and recovery passed",
+    "Responsive, auth, recovery and cross-account checks passed",
   );
 } finally {
   await browser.close();
