@@ -265,7 +265,9 @@ export function Preview({
   const [person, setPerson] = useState("");
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const extraFiltersId = useId();
-  const [mine, personal] = useState(false);
+  const [section, setSection] = useState<"overview" | "mine" | "project">("project");
+  const mine = section === "mine";
+  const overview = section === "overview";
   const trigger = useRef<HTMLElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const issue = issues.find((i) => i.id === selected);
@@ -325,9 +327,9 @@ export function Preview({
           <aside inert={!!issue}>
             <Brand />
             <button
+              aria-pressed={overview}
               onClick={() => {
-                personal(false);
-                set("Activity");
+                setSection("overview");
               }}
             >
               <LayoutGrid />
@@ -336,7 +338,8 @@ export function Preview({
             <button
               aria-pressed={mine}
               onClick={() => {
-                personal(!mine);
+                setSection("mine");
+                filter(""); limit(""); setPriority(""); setPerson("");
                 set("List");
               }}
             >
@@ -345,9 +348,9 @@ export function Preview({
             </button>
             <p>Projects</p>
             <button
-              aria-pressed={!mine}
+              aria-pressed={section === "project"}
               onClick={() => {
-                personal(false);
+                setSection("project");
                 set("List");
                 filter("");
                 limit("");
@@ -368,18 +371,17 @@ export function Preview({
             <>
               <div className="project">
                 <div>
-                  <span>Projects / </span>
-                  <strong>Checkout</strong> <code className="ml-2">CHK</code>
+                  {section === "project" ? <><span>Projects / </span><strong>Checkout</strong> <code className="ml-2">CHK</code></> : <strong>{overview ? "Overview" : "My issues"}</strong>}
                 </div>
                 <small>Demo project</small>
               </div>
-              <div className="bar">
+              {!overview && <div className="bar">
                 {tabs}
                 <a className="primary" onClick={onCreate} href="#how-it-works">
                   + New issue
                 </a>
-              </div>
-              {view !== "Activity" && (
+              </div>}
+              {!overview && view !== "Activity" && (
                 <div className="bar filters">
                   <label>
                     <Search size={16} />
@@ -442,8 +444,18 @@ export function Preview({
               )}
             </>
           )}
-          <motion.div key={view} {...reveal}>
-            {view === "Activity" ? (
+          <motion.div key={overview ? "overview" : `${section}-${view}`} {...reveal}>
+            {overview ? (
+              <div className="sample-overview">
+                <h3>Issue activity</h3>
+                <div className="sample-metrics">
+                  {statuses.map((s) => <div key={s}><span><State status={s} /> {s}</span><strong>{issues.filter(i => i.status === s).length}</strong></div>)}
+                </div>
+                <h3>Project progress</h3>
+                <div className="sample-progress"><span>Checkout</span><progress value={issues.filter(i => i.status === "Done").length} max={issues.length} /><code>{issues.filter(i => i.status === "Done").length}/{issues.length} completed</code></div>
+                <div className="timeline"><h3>Recent activity</h3>{events.slice(0, 4).map(([name, text, time], n) => <div key={n}><Owner name={name}/><span>{text}</span><code>{time}</code></div>)}</div>
+              </div>
+            ) : view === "Activity" ? (
               <div className="timeline">
                 <h3>Workspace activity</h3>
                 {events.map(([name, text, time], n) => (
@@ -460,7 +472,7 @@ export function Preview({
                 <button
                   className="action"
                   onClick={() => {
-                    personal(false);
+                    setSection("project");
                     filter("");
                     limit("");
                     setPriority("");

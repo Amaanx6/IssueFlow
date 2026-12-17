@@ -6,6 +6,7 @@ import { Brand } from "@/components/Brand";
 import { useSession } from "@/features/auth/session";
 import { fast, reveal } from "@/lib/motion";
 import { LandingAnalytics } from "./LandingAnalytics";
+import { InteractiveDotGrid } from "./InteractiveDotGrid";
 import { Preview } from "./Preview";
 import { Walkthrough } from "./Walkthrough";
 import "./landing.css";
@@ -41,6 +42,7 @@ export function LandingPage() {
   }
   return (
     <div id="top" className="landing">
+      <InteractiveDotGrid />
 
       <header
         onKeyDown={(e) => {

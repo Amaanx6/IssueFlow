@@ -10,12 +10,14 @@ const steps = [
     "Capture the problem",
     "Record a clear title, reproduction steps and priority.",
   ],
-  ["Give it an owner", "Choose a teammate and set a due date."],
-  ["Follow it through", "See who moved the issue and when."],
+  ["Give it an owner", "Choose a teammate and confirm the assignment."],
+  ["Follow it through", "Review the created issue and its assignment."],
 ];
 export function Walkthrough() {
   const [step, choose] = useState(0);
-  const [owner, assign] = useState("Sara");
+  const [owner, assign] = useState("");
+  const [confirmed, confirm] = useState("");
+  const [created, setCreated] = useState(false);
   const issue = checkout[0]!;
   return (
     <section id="how-it-works" aria-label="How it works">
@@ -24,6 +26,7 @@ export function Walkthrough() {
           <button
             key={title}
             aria-pressed={n === step}
+            disabled={n === 1 ? !created : n === 2 ? !confirmed : false}
             onClick={() => choose(n)}
           >
             <code>0{n + 1}</code>
@@ -45,8 +48,8 @@ export function Walkthrough() {
             <code>{step ? "CHK-18" : "Checkout / New issue"}</code>
             {step === 2 && (
               <span className="flex gap-2">
-                <State status="Done" />
-                Done
+                <State status="To do" />
+                To do
               </span>
             )}
           </div>
@@ -57,7 +60,7 @@ export function Walkthrough() {
               <p>Description</p>
               <div className="description">{issue.description}</div>
               <p>To do · High · Unassigned</p>
-              <button className="primary" onClick={() => choose(1)}>
+              <button className="primary" onClick={() => { setCreated(true); confirm(""); assign(""); choose(1); }}>
                 Create issue
               </button>
             </>
@@ -76,23 +79,22 @@ export function Walkthrough() {
                 </button>
               ))}
               <p>High priority · Due Dec 16</p>
-              <button className="primary" onClick={() => choose(2)}>
-                Mark as done
+              <button className="primary" disabled={!owner} onClick={() => { confirm(owner); choose(2); }}>
+                {owner ? `Assign to ${owner}` : "Assign issue"}
               </button>
             </>
           ) : (
             <>
+              <p>Issue created successfully · Assigned to {confirmed}</p>
               <p>Activity timeline</p>
               {[
-                owner + " marked this issue as Done",
-                owner + " moved it to In progress",
-                "Assigned to " + owner + " · High priority",
+                "Assigned to " + confirmed + " · High priority",
                 "Created CHK-18 in Checkout",
               ].map((text, n) => (
                 <div key={text} className="event">
                   {text}
                   <code>
-                    {["Just now", "2h ago", "4h ago", "Yesterday"][n]}
+                    {["Just now", "Just now"][n]}
                   </code>
                 </div>
               ))}
