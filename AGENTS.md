@@ -46,3 +46,7 @@ This block is written and re-added by `turbo` before repository-scoped commands 
 ## Local design skills
 
 Read skills.txt and the applicable .agents/skills/<name>/SKILL.md files before UI work. Apply the Charles workflow in SKILLS.md. Keep upstream resources, license and credits intact. Their bundled script lockfiles belong only to the vendored tools. Never install them as workspace packages. Product requirements, accessibility, phase gates and privacy take precedence.
+
+## Remaining Code0 scope
+
+Activity A is complete. Use only B and C next. Give Code0 one small decision in one file per checkpoint, with a short answer and no broad implementation or test run. For B request the outsider versus member status check only. For C request the stable pagination tie-breaker only. Keep the original handoff timing and verify all surrounding behavior independently.

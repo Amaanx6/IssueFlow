@@ -177,3 +177,27 @@ it("revokes old sessions without revoking a later login on retry", async () => {
   await post("logout").expect(204);
   await me().set("Cookie", fresh).expect(200);
 });
+
+it("rejects invalid claims, signatures and missing accounts", async () => {
+  const { id } = await registerSession("claims@example.org");
+  const valid = {
+    issuer: "issueflow-api",
+    audience: "issueflow-web",
+    subject: id,
+    expiresIn: 3600,
+  };
+  for (const overrides of [
+    { issuer: "other" },
+    { audience: "other" },
+    { subject: "invalid" },
+    { subject: new mongoose.Types.ObjectId().toString() },
+    { algorithm: "HS384" as const },
+    {},
+  ]) {
+    const key = Object.keys(overrides).length ? options.secret : randomBytes(64);
+    const token = jwt.sign({ sessionVersion: 0 }, key, { ...valid, ...overrides });
+    const res = await me().set("Cookie", "issueflow_session=" + token);
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe("UNAUTHENTICATED");
+  }
+});
