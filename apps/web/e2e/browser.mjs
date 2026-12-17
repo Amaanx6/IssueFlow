@@ -37,15 +37,14 @@ try {
   const size = (width) =>
     page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
   const openAccountNavigation = async () => {
-    await expect(role("heading", "Overview")).toBeVisible();
-    const toggle = role("button", "Open navigation");
-    if (await toggle.isVisible()) {
-      if ((await toggle.getAttribute("aria-expanded")) !== "true") {
-        await toggle.click();
-      }
-      return page.getByRole("complementary", { name: "Mobile navigation" });
-    }
-    return page.getByRole("complementary").filter({ visible: true });
+    const desktop = page.getByRole("complementary", { name: "Primary sidebar" });
+    const mobile = page.getByRole("complementary", { name: "Mobile navigation" });
+    const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+    await expect(desktop.or(toggle).filter({ visible: true })).toBeVisible();
+    if (await desktop.isVisible()) return desktop;
+    if (!(await mobile.isVisible())) await toggle.click();
+    await expect(mobile).toBeVisible();
+    return mobile;
   };
   const assertAccount = async (email) => {
     const navigation = await openAccountNavigation();
@@ -201,7 +200,7 @@ try {
   await url("/dashboard");
   await page.reload();
   await assertAccount(email);
-  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Issue counts" })).toBeVisible();
   for (const width of widths) {
     await size(width);
     await shot("dashboard-" + width);
