@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { z } from "zod";
 import { existsSync } from "node:fs";
 const file = new URL("../../.env", import.meta.url);
@@ -12,6 +13,7 @@ const result = z
     NODE_ENV: z
       .enum(["development", "production", "test"])
       .default("development"),
+    JWT_SECRET: z.string().min(64),
     VERCEL: z.string().optional(),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     WEB_ORIGIN: z
@@ -33,3 +35,10 @@ if (
     !/\/issueflow(?:\?|$)/.test(env.MONGODB_URI.split("?")[0] ?? ""))
 )
   throw Error("Production requires HTTPS origin and MongoDB URI");
+
+export const authConfig = {
+  secret: env.JWT_SECRET,
+  secure: env.NODE_ENV === "production",
+  vercel: env.VERCEL === "1",
+  connection: mongoose.connection,
+};

@@ -12,7 +12,8 @@
     "test": "turbo run test",
     "dev": "turbo run dev",
     "format": "prettier --write \"apps/**/*.{ts,tsx,css}\" \"packages/*/src/**/*.ts\"",
-    "start": "node apps/api/dist/server.js"
+    "start": "node apps/api/dist/server.js",
+    "test:integration": "turbo run test:integration"
   },
   "devDependencies": {
     "turbo": "2.11.16",

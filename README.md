@@ -1,11 +1,11 @@
 # IssueFlow
 
-Phase 1 provides a React connectivity panel and an Express API.
+The React connectivity panel and Express API are available. Registration and login issue cookies. Session verification, logout and account screens are pending Code0 checkpoint A.
 
 Use Node 24.22.2 and pnpm 11.25.0. From the repository root run
 `pnpm install --frozen-lockfile` and `pnpm dev`. Open http://localhost:5173.
 
-To enable readiness, copy `apps/api/.env.example` to `apps/api/.env` and set
+Before starting development, copy `apps/api/.env.example` to `apps/api/.env` if missing. Set `JWT_SECRET` to a private random value of at least 64 characters. Set
 `MONGODB_URI` to an Atlas or local replica set URI. Restart development after
 editing the file. Leave it empty to exercise the unavailable state.
 
@@ -14,4 +14,12 @@ port 5173. Health reports connection state. Readiness returns 503 until a
 database ping succeeds. Use Retry to check again.
 
 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` from the root.
-Tests use isolated HTTP listeners and require no database credentials.
+Unit tests require no database credentials. For pnpm test:integration set
+MONGODB_TEST_URI to a separate writable replica-set database named issueflow_test.
+Each run uses unique collections and removes only those collections.
+
+For standalone production run pnpm build and pnpm start with NODE_ENV=production,
+an HTTPS WEB_ORIGIN, JWT_SECRET and MONGODB_URI targeting issueflow in the host
+environment. The Vercel entry is api/index.mjs. Set the same private variables
+on the host, keep the project root at repository level and use vercel.json.
+Git-triggered deployments are disabled pending explicit release approval.

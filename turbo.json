@@ -42,6 +42,17 @@
         "PORT",
         "NODE_ENV",
         "WEB_ORIGIN",
+        "MONGODB_URI",
+        "JWT_SECRET"
+      ]
+    },
+    "test:integration": {
+      "dependsOn": [
+        "^build"
+      ],
+      "cache": false,
+      "passThroughEnv": [
+        "MONGODB_TEST_URI",
         "MONGODB_URI"
       ]
     }

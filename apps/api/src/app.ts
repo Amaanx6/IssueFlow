@@ -1,27 +1,20 @@
+import { authRoutes, type AuthConfig } from "./modules/auth/routes.js";
+import { fail } from "./middleware/errors.js";
 import { fileURLToPath } from "node:url";
 import { extname } from "node:path";
-import express, { type Response, type ErrorRequestHandler } from "express";
+import express, { type ErrorRequestHandler } from "express";
 import { randomUUID } from "node:crypto";
-import {
-  health,
-  ready,
-  type DatabaseState,
-  type ErrorCode,
-} from "@issueflow/shared";
+import { health, ready, type DatabaseState } from "@issueflow/shared";
 
 export interface Database {
   state(): DatabaseState;
   ping(): Promise<boolean>;
 }
-function fail(res: Response, status: number, code: ErrorCode, message: string) {
-  res
-    .status(status)
-    .json({ error: { code, message, requestId: res.get("X-Request-ID") } });
-}
 export function createApp(
   origin: string,
   db: Database,
   standalone = false,
+  auth?: AuthConfig,
 ): express.Express {
   const app = express();
   app.disable("x-powered-by");
@@ -65,6 +58,11 @@ export function createApp(
       return fail(res, 503, "DB_UNAVAILABLE", "Database unavailable.");
     res.json(ready.parse({ data: { status: "ready" } }));
   });
+  if (auth)
+    app.use(
+      "/api/auth",
+      authRoutes(auth, () => db.ping()),
+    );
   app.use("/api", (_req, res) =>
     fail(res, 404, "NOT_FOUND", "Route not found."),
   );
@@ -86,6 +84,12 @@ export function createApp(
   app.use((_req, res) => fail(res, 404, "NOT_FOUND", "Route not found."));
   const errors: ErrorRequestHandler = (err, _req, res, next) => {
     if (res.headersSent) return next(err);
+    if (
+      /^(MongoNetwork|MongoServerSelection|MongoTopologyClosed|MongoNotConnected)/.test(
+        err.name,
+      )
+    )
+      return fail(res, 503, "DB_UNAVAILABLE", "Database unavailable.");
     if (err.status === 413)
       return fail(res, 413, "PAYLOAD_TOO_LARGE", "Request exceeds 64 KB.");
     if (err.status === 400)

@@ -15,6 +15,9 @@ export const ready = z.strictObject({
 });
 export type DatabaseState = z.infer<typeof health>["data"]["database"];
 export type ErrorCode =
+  | "EMAIL_EXISTS"
+  | "RATE_LIMITED"
+  | "UNAUTHENTICATED"
   | "DB_UNAVAILABLE"
   | "FORBIDDEN"
   | "NOT_FOUND"
@@ -22,3 +25,5 @@ export type ErrorCode =
   | "INTERNAL_ERROR"
   | "PAYLOAD_TOO_LARGE"
   | "UNSUPPORTED_MEDIA_TYPE";
+
+export * from "./schemas/auth.js";

@@ -1,0 +1,118 @@
+import { Router, type RequestHandler } from "express";
+import { isIP } from "node:net";
+import bcrypt from "bcryptjs";
+import type { Connection } from "mongoose";
+import { registerInput, loginInput } from "@issueflow/shared";
+import { issueSession, type SessionConfig } from "../../middleware/session.js";
+import { fail } from "../../middleware/errors.js";
+import { userModel, publicUser } from "./user.js";
+import { limitModel, retryAfter } from "./limit.js";
+
+export interface AuthConfig extends SessionConfig {
+  connection: Connection;
+  vercel: boolean;
+  prefix?: string;
+}
+export function authRoutes(
+  config: AuthConfig,
+  ping: () => Promise<boolean>,
+): Router {
+  const router = Router();
+  const users = userModel(config.connection, config.prefix);
+  const windows = limitModel(config.connection, config.prefix);
+  let indexes: Promise<unknown> | undefined;
+  const prepare: RequestHandler = async (req, res, next) => {
+    if (!req.is("application/json"))
+      return fail(res, 415, "UNSUPPORTED_MEDIA_TYPE", "JSON required.");
+    if (!(await ping().catch(() => false)))
+      return fail(res, 503, "DB_UNAVAILABLE", "Database unavailable.");
+    indexes ??= Promise.all([
+      users.createIndexes(),
+      windows.createIndexes(),
+    ]).catch((error) => {
+      indexes = undefined;
+      throw error;
+    });
+    await indexes;
+    const forwarded = config.vercel
+      ? req.get("x-forwarded-for")?.split(",")[0]?.trim()
+      : undefined;
+    const ip =
+      forwarded && isIP(forwarded)
+        ? forwarded
+        : (req.socket.remoteAddress ?? "unknown");
+    const wait = await retryAfter(
+      windows,
+      config.secret,
+      ip,
+      req.path.toLowerCase().replace(/\/$/, ""),
+    );
+    if (wait) {
+      res.set("Retry-After", String(wait));
+      return fail(
+        res,
+        429,
+        "RATE_LIMITED",
+        "Too many attempts. Try again later.",
+      );
+    }
+    next();
+  };
+  router.post("/register", prepare, async (req, res) => {
+    const parsed = registerInput.safeParse(req.body);
+    if (!parsed.success)
+      return fail(
+        res,
+        400,
+        "VALIDATION_ERROR",
+        "Check the highlighted fields.",
+        parsed.error.flatten().fieldErrors,
+      );
+    const { name, email, password } = parsed.data;
+    const passwordHash = await bcrypt.hash(password, 12);
+    try {
+      const user = await users.create({
+        name,
+        emailNormalized: email,
+        passwordHash,
+      });
+      issueSession(res, user, config);
+      res.status(201).json({ data: publicUser(user) });
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === 11000)
+        return fail(res, 409, "EMAIL_EXISTS", "Email already registered.", {
+          email: ["Email already registered."],
+        });
+      throw error;
+    }
+  });
+  router.post("/login", prepare, async (req, res) => {
+    const parsed = loginInput.safeParse(req.body);
+    if (!parsed.success)
+      return fail(
+        res,
+        400,
+        "VALIDATION_ERROR",
+        "Check the highlighted fields.",
+        parsed.error.flatten().fieldErrors,
+      );
+    const { email, password } = parsed.data;
+    const user = await users
+      .findOne({ emailNormalized: email })
+      .select("+passwordHash");
+    // Spend the same bcrypt cost when an email is unknown.
+    const matches = user
+      ? await bcrypt.compare(password, user.passwordHash)
+      : await bcrypt.hash(password, 12).then(() => false);
+    if (!user || !matches)
+      return fail(
+        res,
+        401,
+        "UNAUTHENTICATED",
+        "Email or password is incorrect.",
+      );
+    issueSession(res, user, config);
+    res.json({ data: publicUser(user) });
+  });
+  return router;
+}
