@@ -1,6 +1,6 @@
 # Product demo
 
-Save the recording as `product-demo.mp4` in this directory. The root README links directly to this filename. Commit the MP4 and push it to the same branch as the README. Keep the recording small enough for ordinary Git storage and check playback while signed out.
+The [demo player](../web/public/demo.html) uses `apps/web/public/product-demo.mp4`. Vite copies both files to the web build. Check playback while signed out after deployment.
 
 ## Optional checkout sample data
 

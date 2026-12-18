@@ -6,11 +6,9 @@ A team can report a bug in IssueFlow, assign it to a developer and follow the fi
 
 ## Product demo
 
-<video controls preload="metadata" width="100%" poster="docs/images/board.png" src="apps/docs/product-demo.mp4">
-  <a href="apps/docs/product-demo.mp4"><img src="docs/images/board.png" alt="Play the IssueFlow walkthrough showing the checkout board and GitHub sync"></a>
-</video>
+[![Watch the IssueFlow product walkthrough](docs/images/board.png)](https://issueflow.mubashirbuilds.me/demo.html)
 
-[▶ Watch the product demo](apps/docs/product-demo.mp4) · Follow an issue from the team dashboard to GitHub and back.
+[▶ Watch the product demo](https://issueflow.mubashirbuilds.me/demo.html) · Follow an issue from the team dashboard to GitHub and back.
 
 ## Try the workflow
 
